@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-30
+
+Release 0.2.0 is published on Hugging Face (tag `v0.2.0`), with a new version of the Kaggle
+mirror. It holds 22,141 events from 2023-02-06 to 2026-11-29 and their daily views from
+2023-01-09 to 2026-11-29 (222,884,784 rows in 325 Parquet files), and the easy-access layer:
+a start-here CSV file and workbook with one row per event, `codebook.csv`, and a gzipped CSV
+file of every table but `views_api` and `views_dp` (each over 500 MB), which stay Parquet only.
+The role columns are still not in it.
+
 ### Added
 - `newsattention review-recheck-score`: how often two passes of the same reader agree on the
   recheck copy, matched with the first sheets by event id through the sample design and the
@@ -43,8 +52,8 @@ All notable changes to this project are documented here. The format follows
   only from the logs given, marked as not in the release.
 
 ### Changed
-- Version 0.2.0.dev0. The README, `CITATION.cff` and `.zenodo.json` cite the latest released
-  version; a development version is not citable.
+- Version 0.2.0 (built as 0.2.0.dev0). The README, `CITATION.cff` and `.zenodo.json` cite the
+  latest released version, 0.2.0, released on 2026-11-30.
 - Every card names the Zenodo DOI of the code and documents for all versions; the release date
   and the version's own DOI are added once they are known.
 - The card's "How to cite" gives, after the citation and the BibTeX entry, the release date and
