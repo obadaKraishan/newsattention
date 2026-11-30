@@ -3,8 +3,8 @@
 The card that ships with each version (`README.md` on Hugging Face) is built by
 `newsattention release build` from [`src/newsattention/dataset_card.md`](../src/newsattention/dataset_card.md),
 with that version's numbers. This page keeps the same facts for the repository, with the build
-behind release 0.1.0, **published on 2026-11-24**. The figures, each with where it comes from,
-are in [paper facts](paper-facts.md).
+behind release 0.2.0, **published on 2026-11-30** (the first release, 0.1.0, on 2026-11-24). The
+figures, each with where it comes from, are in [paper facts](paper-facts.md).
 
 ## Summary
 NewsAttention links each day's news events, as listed on English Wikipedia's Current Events
@@ -20,10 +20,11 @@ breadth.
 - **License:** counts, links and measures CC0 1.0; event text CC BY-SA 4.0 with credit
   ([licenses](licenses.md); every version carries a `LICENSES.md` per table and column)
 - **Repository:** <https://github.com/obadaKraishan/newsattention>
-- **Dataset:** <https://huggingface.co/datasets/obadakr/newsattention> (tag `v0.1.0`), with a
-  mirror of the same tables on Kaggle: <https://www.kaggle.com/datasets/obadakraishan/newsattention>
+- **Dataset:** <https://huggingface.co/datasets/obadakr/newsattention> (tags `v0.2.0` and
+  `v0.1.0`), with a mirror of the same tables on Kaggle:
+  <https://www.kaggle.com/datasets/obadakraishan/newsattention>
 - **Code and documents (no data table):** Zenodo, DOI 10.5281/zenodo.24487868 (all versions;
-  release 0.1.0: 10.5281/zenodo.24487869)
+  release 0.2.0: 10.5281/zenodo.24691490; release 0.1.0: 10.5281/zenodo.24487869)
 
 ## Uses
 - **Intended:** research on public attention to news: how long attention to an event lasts,
@@ -49,8 +50,16 @@ the large tables); see the [release layout](release-layout.md).
 | `attention_summary` | event, item and language: the measures | derived |
 | `country_status` | event, item, language and country | derived from `views_dp` |
 
-Field definitions are in `src/newsattention/schema.py`; `newsattention validate FILE` checks a
-file against them. The roles of the links (`role`, `role_confidence`) are computed in the local
+**The easy-access files** (from 0.2.0), beside the Parquet files, which stay the full release and
+the only files the card's configurations read: `00_start_here_events.csv` and
+`00_start_here_events.xlsx` (one row per event, with per-event summaries of its links and of the
+attention its English articles got; CC BY-SA 4.0 as a whole), `codebook.csv` (every column of
+every table, with its type, meaning, allowed values and license) and a gzipped CSV file of each
+table in `csv/`, unless it passes 500 MB (`views_api` and `views_dp` stay Parquet only).
+`release check` regenerates each of them from the Parquet files and compares it by SHA-256.
+
+Field definitions are in `codebook.csv` and in `src/newsattention/schema.py`;
+`newsattention validate FILE` checks a file against the schema. The roles of the links (`role`, `role_confidence`) are computed in the local
 tables but are **not released** (see below).
 
 ## Creation
@@ -65,32 +74,34 @@ tables but are **not released** (see below).
   by hand, and no row is produced or labeled by a language model.
 
 ## Size
-Release 0.1.0 as built on 2026-11-23 (portal days 2023-02-06 to 2026-11-22, views from
-2023-01-09 to 2026-11-22; the sources read from 2026-11-13 to 2026-11-23):
+Release 0.2.0 as built on 2026-11-30 (portal days 2023-02-06 to 2026-11-29, views from
+2023-01-09 to 2026-11-29; the sources read from 2026-11-13 to 2026-11-30):
 
-- 1,386 portal day pages, **21,997 events**, linked to **33,672 Wikidata items** and 7 English
-  articles with no item; 4,995 linked English articles moved inside the span, and each of their
+- 1,393 portal day pages, **22,141 events**, linked to **33,848 Wikidata items** and 10 English
+  articles with no item; 5,025 linked English articles moved inside the span, and each of their
   English series is joined across its titles.
-- Language views: 112,938 series in 198 language editions (English and up to five others per
+- Language views: 113,231 series in 198 language editions (English and up to five others per
   item); country views: the published rows of the linked items in 242 countries.
-- `country_status`: `not_published` 38.3%, `tracked` 26.3%, `appeared` 17.4%, `unclear` 17.1%,
-  `insufficient_files` 0.9%.
+- `country_status`: `not_published` 38.4%, `tracked` 26.3%, `appeared` 17.4%, `unclear` 17.1%,
+  `insufficient_files` 0.8%.
 
 | Table | Files | Rows | Size (Parquet, zstd) | License |
 |---|---:|---:|---:|---|
-| `events` | 46 | 21,997 | 2.4 MB | CC BY-SA 4.0 |
-| `event_pages` | 46 | 129,770 | 2.4 MB | CC0 1.0 |
-| `pages` | 1 | 33,679 | 1.0 MB | CC0 1.0 |
-| `views_api` | 47 | 141,581,977 | 235.8 MB | CC0 1.0 |
-| `series` | 1 | 112,938 | 0.4 MB | CC0 1.0 |
-| `views_dp` | 46 | 58,600,028 | 354.7 MB | CC0 1.0 |
-| `attention` | 46 | 17,147,484 | 110.6 MB | CC0 1.0 |
-| `attention_summary` | 46 | 600,347 | 17.9 MB | CC0 1.0 |
-| `country_status` | 46 | 3,969,401 | 23.0 MB | CC0 1.0 |
-| **all** | **325** | **222,197,621** | **748.2 MB** | |
+| `events` | 46 | 22,141 | 2.5 MB | CC BY-SA 4.0 |
+| `event_pages` | 46 | 130,767 | 2.5 MB | CC0 1.0 |
+| `pages` | 1 | 33,858 | 1.0 MB | CC0 1.0 |
+| `views_api` | 47 | 141,960,371 | 236.2 MB | CC0 1.0 |
+| `series` | 1 | 113,231 | 0.4 MB | CC0 1.0 |
+| `views_dp` | 46 | 58,811,487 | 355.9 MB | CC0 1.0 |
+| `attention` | 46 | 17,225,528 | 111.1 MB | CC0 1.0 |
+| `attention_summary` | 46 | 604,357 | 18.0 MB | CC0 1.0 |
+| `country_status` | 46 | 3,983,044 | 23.1 MB | CC0 1.0 |
+| **all** | **325** | **222,884,784** | **750.5 MB** | |
 
-The sources behind it are about 32.8 GB: 32.3 GB of country files, 0.30 GB of Analytics API
-answers kept as Parquet, 0.14 GB of move log and 10 MB of portal pages.
+The easy-access files add 292.2 MB (the start-here CSV file 10.7 MB, its workbook 5.0 MB, and
+the gzipped CSV files of seven tables, `attention` the largest at 208.0 MB). The sources behind
+the release are about 32.9 GB: 32.5 GB of country files, 0.30 GB of Analytics API answers kept
+as Parquet, 0.14 GB of move log and 13 MB of portal pages.
 
 ## Bias, risks and limits
 - Page views are reading on Wikipedia, not all public attention; Wikipedia's reach differs by
@@ -104,7 +115,8 @@ answers kept as Parquet, 0.14 GB of move log and 10 MB of portal pages.
 - Known gaps in the country files: United States rows from 2023-02-06 to 2023-09-19 come from
   Wikimedia's older method (threshold 450), as do every country's rows on seven days of 2023;
   countries of medium and higher risk only from 2024-02-15; single days can be missing or
-  empty (the file for 2026-11-08 was empty when read). Events before 2023-02-27 have too few
+  empty (the file for 2026-11-08 was empty when read; the file for 2026-11-21 answered 404 on
+  2026-11-23 and is in release 0.2.0, read on 2026-11-30). Events before 2023-02-27 have too few
   baseline days with a file for a country status (`insufficient_files`).
 - **When an event's measures are complete.** English views are fetched again the day after
   an event and at 7 and 28 days, so its English measures are current from the next day. Other
@@ -120,7 +132,9 @@ answers kept as Parquet, 0.14 GB of move log and 10 MB of portal pages.
   82.2% of events on the event's own article, below answering "none" every time (86.4%), and
   for 71.2% on the larger story (against 50.5%); see the [method](method.md), section 4. So the
   first release has no role columns; `in_text`, `story_level`, the creation estimate and the
-  moves stay in for users to apply.
+  moves stay in for users to apply. A second pass of the same reader over 30 of the events
+  agreed with the first on 90% of them for the event's own article (Krippendorff's alpha 0.79)
+  and on 83% for the larger story (alpha 0.79); see the method, "The recheck, scored once".
 
 ## Ethics
 See [ethics](ethics.md).
@@ -130,13 +144,13 @@ The data set's citation is defined once, in `newsattention.citation`; the card's
 description's "How to cite" open with it, and `release check` fails when either does not:
 
 Kraishan, O. (2026). *NewsAttention: Daily news events linked to how many people read about
-them on Wikipedia* (Version 0.1.0) [Data set]. Hugging Face.
+them on Wikipedia* (Version 0.2.0) [Data set]. Hugging Face.
 https://huggingface.co/datasets/obadakr/newsattention
 
-A BibTeX entry follows it, then the release date and the Zenodo DOI of the code and documents
-(no data table): https://doi.org/10.5281/zenodo.24487868 (all versions), and the credit to
-Wikipedia's contributors. `CITATION.cff` gives the dataset as the preferred citation, with both
-DOIs.
+A BibTeX entry follows it, then the Zenodo DOI of the code and documents (no data table),
+https://doi.org/10.5281/zenodo.24487868 (all versions; a card built after a release also gives
+the release date and that release's DOI), and the credit to Wikipedia's contributors.
+`CITATION.cff` gives the dataset as the preferred citation, with the DOIs.
 
 ## Contact
 The repository's issue forms, for a correction or a removal request; each is answered within
