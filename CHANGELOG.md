@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The README and `CITATION.cff` give release 0.2.0's Zenodo DOI (10.5281/zenodo.24691490) beside
+  the all-versions DOI; the next card names it too (`citation.ZENODO_RELEASES`).
+
 ## [0.2.0] - 2026-11-30
 
 Release 0.2.0 is published on Hugging Face (tag `v0.2.0`), with a new version of the Kaggle

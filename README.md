@@ -74,10 +74,11 @@ Wikipedia's Current Events Portal, under CC BY-SA 4.0, and each event row names 
 and the revision it was read from.
 
 The code and documents that build the dataset (no data table) are archived on Zenodo:
-https://doi.org/10.5281/zenodo.24487868 (all versions; it resolves to the latest), and release
-0.1.0's at https://doi.org/10.5281/zenodo.24487869. `CITATION.cff` gives the dataset's citation
-for GitHub's "Cite this repository", with both DOIs; the dataset card's "How to cite" also gives
-a BibTeX entry.
+https://doi.org/10.5281/zenodo.24487868 (all versions; it resolves to the latest); release
+0.2.0's at https://doi.org/10.5281/zenodo.24691490, and release 0.1.0's at
+https://doi.org/10.5281/zenodo.24487869. `CITATION.cff` gives the dataset's citation for
+GitHub's "Cite this repository", with the DOIs; the dataset card's "How to cite" also gives a
+BibTeX entry.
 
 ## Corrections and removals
 Use the repository's issue forms: one for a correction (a wrong link, count, measure or country
