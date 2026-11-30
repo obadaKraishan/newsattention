@@ -7,15 +7,18 @@ about them on Wikipedia, by country and by language. It is built for communicati
 journalism researchers who need open, comparable data on public attention: how long attention
 to an event lasts, where it travels, and which events never get any.
 
-**Status: release 0.1.0 is published** (24 November 2026):
+**Status: release 0.2.0 is published** (30 November 2026; the first release, 0.1.0, on 24
+November 2026):
 - the dataset on Hugging Face: <https://huggingface.co/datasets/obadakr/newsattention> (tag
-  `v0.1.0`);
+  `v0.2.0`; `v0.1.0` stays on the first release);
 - a mirror of the same tables on Kaggle:
   <https://www.kaggle.com/datasets/obadakraishan/newsattention>.
 
-Version 0.1.0 holds 21,997 events from 2023-02-06 to 2026-11-22; daily views from 2023-01-09 to
-2026-11-22. The tables, their licenses and how each measure is made are on the dataset card and
-in the [release layout](docs/release-layout.md).
+Version 0.2.0 holds 22,141 events from 2023-02-06 to 2026-11-29; daily views from 2023-01-09 to
+2026-11-29. Beside the Parquet tables it carries plain files for readers who do not use Parquet:
+a start-here CSV file and Excel workbook with one row per event, a codebook of every column, and
+a gzipped CSV file of each table up to 500 MB. The tables, their licenses and how each measure
+is made are on the dataset card and in the [release layout](docs/release-layout.md).
 
 ## What it measures
 - **Events:** the dated news events that Wikipedia's volunteer editors list on the English
@@ -63,7 +66,7 @@ uv run pytest
 Cite the dataset with its version:
 
 > Kraishan, O. (2026). *NewsAttention: Daily news events linked to how many people read about
-> them on Wikipedia* (Version 0.1.0) [Data set]. Hugging Face.
+> them on Wikipedia* (Version 0.2.0) [Data set]. Hugging Face.
 > https://huggingface.co/datasets/obadakr/newsattention
 
 When you use the event text, please also credit Wikipedia's contributors: the text is from
