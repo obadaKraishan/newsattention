@@ -463,6 +463,75 @@ def cmd_review_recheck(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_review_recheck_score(args: argparse.Namespace) -> int:
+    """Score the recheck copy against the first sheets: agreement and alpha, aggregates only.
+
+    Only the answer cells and whether a note exists are read (``review.read_answers``); the
+    output names no event. It refuses to write over an earlier result: the recheck is scored
+    once.
+    """
+    from newsattention import recheck, review
+
+    if args.out.exists():
+        raise SystemExit(f"{args.out} exists already; the recheck is scored once.")
+    design = json.loads(args.design.read_text())["events"]
+    key = json.loads(args.key.read_text())
+    if key.get("sheet") != args.recheck.name:
+        raise SystemExit(
+            f"{args.key} belongs to the copy {key.get('sheet')!r}, not {args.recheck.name!r}."
+        )
+    first: list[dict[str, Any]] = []
+    for path in args.first:
+        check = review.read_answers(path)
+        if not check.ok:
+            raise SystemExit(
+                f"{path.name} is not complete or has problems ({len(check.problems)}): run "
+                "review-check on it."
+            )
+        first.extend({"sheet": path.name, **a} for a in check.answers)
+    second = review.read_answers(args.recheck)
+    if not second.ok:
+        problems = "; ".join(second.problems[:5])
+        raise SystemExit(f"{args.recheck.name} is not complete or has problems: {problems}")
+    pairs = recheck.match(design, key, first, second.answers)
+    summary = recheck.summarize(pairs, args.reps, args.seed)
+    first_saved = {p.name: review.saved_time(p) for p in args.first}
+    second_saved = review.saved_time(args.recheck)
+    gap = recheck.gap_days(
+        [s["workbook_modified"] for s in first_saved.values()], second_saved["workbook_modified"]
+    )
+    gap_mtime = recheck.gap_days(
+        [s["file_mtime"] for s in first_saved.values()], second_saved["file_mtime"]
+    )
+    out = {
+        "scored_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "key_sha256": file_sha256(args.key),
+        "design_sha256": file_sha256(args.design),
+        "sheets_sha256": {p.name: file_sha256(p) for p in [*args.first, args.recheck]},
+        "saved": {"first_pass": first_saved, "recheck": second_saved},
+        "gap_days": gap,
+        "gap_days_from": "the workbooks' own saved times (docProps/core.xml, dcterms:modified): "
+        "the last of the first sheets to the recheck copy",
+        "gap_days_file_mtime": gap_mtime,
+        **summary,
+    }
+    backfill.write_json(args.out, out)
+    for q in recheck.QUESTIONS:
+        for level in ("fine", "coarse"):
+            s = summary[q][level]
+            lo, hi = s["agreement_wilson95"]
+            alo, ahi = s["alpha_bootstrap95"] or (None, None)
+            print(
+                f"{q} {level}: agreement {s['agree_events']} of {s['events']} = "
+                f"{s['agreement']:.1%} (Wilson 95% {lo:.1%} to {hi:.1%}); alpha {s['alpha']} "
+                f"(bootstrap 95% {alo} to {ahi}; {s['alpha_undefined_resamples']} undefined); "
+                f"sample-weighted agreement {s['sample_weighted_agreement']:.1%}"
+            )
+    print(f"gap: {gap} days (workbooks' saved times); {gap_mtime} days (file times)")
+    print(f"aggregates written to {args.out}")
+    return 0
+
+
 def cmd_review_sheets(args: argparse.Namespace) -> int:
     """Draw the hand-checked sample and write the blind review sheets and the answer key."""
     from newsattention import review, roles, tables
@@ -797,6 +866,19 @@ def register(sub: Any) -> None:
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--not-before", required=True, help="the first day of the second pass")
     p.set_defaults(func=cmd_review_recheck)
+
+    p = sub.add_parser(
+        "review-recheck-score",
+        help="agreement of the recheck copy with the first sheets (aggregates only, once)",
+    )
+    p.add_argument("--first", nargs="+", type=Path, required=True, help="the filled first sheets")
+    p.add_argument("--recheck", type=Path, required=True, help="the filled recheck copy")
+    p.add_argument("--design", type=Path, default=design)
+    p.add_argument("--key", type=Path, default=Path("data/interim/answer-key/recheck_key.json"))
+    p.add_argument("--out", type=Path, required=True, help="where to write the aggregates")
+    p.add_argument("--reps", type=int, default=10_000, help="bootstrap resamples")
+    p.add_argument("--seed", type=int, default=20261130)
+    p.set_defaults(func=cmd_review_recheck_score)
 
     p = sub.add_parser(
         "old-titles", parents=[common], help="plan views through the old titles of moved pages"
