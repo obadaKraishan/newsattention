@@ -6,7 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `docs/paper-facts.md`: the 0.2.0 sections (coverage and tables, events by month and by heading
+  and year, links, languages, attention on English event pages, countries, late edits, the cost
+  of a weekly version, the recheck, use), computed by `newsattention paper-facts` from the
+  published release; the full output in `docs/paper-facts-0.2.0.json`.
+- The method, section 4: the recheck, scored once (agreement of two passes by the same reader,
+  with Krippendorff's alpha, and what it means beside rule version 1).
+
 ### Changed
+- `docs/data-card.md` describes release 0.2.0 as published, with its DOI and the easy-access
+  files; `docs/release-layout.md` describes the easy-access files and which versions are tagged.
+- The method: an event whose id changes is logged as one removed and one added (the log holds no
+  separate count of id changes). `docs/paper-facts.md`: the country file missing from release
+  0.1.0 was 2026-11-21's, not 2026-11-22's.
 - The README and `CITATION.cff` give release 0.2.0's Zenodo DOI (10.5281/zenodo.24691490) beside
   the all-versions DOI; the next card names it too (`citation.ZENODO_RELEASES`).
 
