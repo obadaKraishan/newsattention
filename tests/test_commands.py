@@ -80,8 +80,11 @@ def test_plan_refuses_force(make_client, monkeypatch, tmp_path, capsys):
 
 
 def test_daily_command(make_client, monkeypatch, tmp_path, capsys):
-    assert run(make_client, monkeypatch, tmp_path, "daily", "--today", "2025-03-20")[0] == 0
+    out = tmp_path / "weekly" / "daily.json"
+    args = ("daily", "--today", "2025-03-20", "--summary", str(out))
+    assert run(make_client, monkeypatch, tmp_path, *args)[0] == 0
     assert summary(capsys.readouterr().out)["day"] == "2025-03-19"
+    assert json.loads(out.read_text())["day"] == "2025-03-19"
 
 
 def test_make_client_counts_the_log(tmp_path):
