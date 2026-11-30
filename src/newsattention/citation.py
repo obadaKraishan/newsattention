@@ -55,14 +55,12 @@ def bibtex(version: str, year: int = YEAR) -> str:
     )
 
 
-def archive_sentence(version: str) -> str | None:
-    """The release date and the Zenodo DOI of the code and documents, once the archive exists."""
+def archive_sentence(version: str) -> str:
+    """The Zenodo DOI of the code and documents for all versions; the release date and the
+    version's own DOI once they are known (a card built before its release has neither)."""
     date = RELEASE_DATES.get(version)
-    if date is None:
-        return None
-    text = (
-        f"Release {version} was published on {date}. The code and documents that build the "
-        "dataset (no data table) are archived on Zenodo: "
+    text = (f"Release {version} was published on {date}. " if date else "") + (
+        "The code and documents that build the dataset (no data table) are archived on Zenodo: "
         f"https://doi.org/{ZENODO_ALL_VERSIONS} (all versions)"
     )
     if version in ZENODO_RELEASES:
@@ -71,12 +69,9 @@ def archive_sentence(version: str) -> str | None:
 
 
 def how_to_cite(version: str) -> str:
-    """The body of a "How to cite" section: the citation, the BibTeX entry, the release date and
-    the Zenodo DOI of the code and documents (once released), then the credit."""
-    parts = [apa(version), f"```bibtex\n{bibtex(version)}\n```"]
-    archive = archive_sentence(version)
-    if archive:
-        parts.append(archive)
+    """The body of a "How to cite" section: the citation, the BibTeX entry, the Zenodo DOIs of
+    the code and documents (with the release date once known), then the credit."""
+    parts = [apa(version), f"```bibtex\n{bibtex(version)}\n```", archive_sentence(version)]
     parts.append(WIKIPEDIA_CREDIT)
     return "\n\n".join(parts)
 
