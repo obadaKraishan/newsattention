@@ -19,7 +19,7 @@ YEAR = 2026
 #: data table): one for all versions (it resolves to the latest) and one per release.
 RELEASE_DATES = {"0.1.0": "2026-11-24", "0.2.0": "2026-11-30"}
 ZENODO_ALL_VERSIONS = "10.5281/zenodo.24487868"
-ZENODO_RELEASES = {"0.1.0": "10.5281/zenodo.24487869"}
+ZENODO_RELEASES = {"0.1.0": "10.5281/zenodo.24487869", "0.2.0": "10.5281/zenodo.24691490"}
 #: The credit the event text asks for, given after the citation.
 WIKIPEDIA_CREDIT = (
     "When you use the event text, please also credit Wikipedia's contributors: the text is from "
