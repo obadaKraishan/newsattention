@@ -6,6 +6,8 @@ Every event, title and count here is invented; nothing touches the network.
 from __future__ import annotations
 
 import json
+import struct
+import zlib
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -431,8 +433,24 @@ def test_kaggle_metadata_problems():
     )
 
 
+def _png_parts(data: bytes) -> tuple[bytes, bytes, bytes]:
+    """A PNG file's signature, its IHDR chunk and its pixels (the IDAT data decompressed)."""
+    pos, ihdr, idat = 8, b"", b""
+    while pos < len(data):
+        (length,) = struct.unpack(">I", data[pos : pos + 4])
+        kind, body = data[pos + 4 : pos + 8], data[pos + 8 : pos + 8 + length]
+        if kind == b"IHDR":
+            ihdr = body
+        elif kind == b"IDAT":
+            idat += body
+        pos += 12 + length
+    return data[:8], ihdr, zlib.decompress(idat)
+
+
 def test_the_cover_is_drawn_by_this_code(tmp_path: Path):
-    assert cover.render() == cover.TRACKED.read_bytes()
+    # The pixels and the header, not the compressed bytes: another zlib (zlib-ng, say)
+    # compresses the same pixels into other bytes.
+    assert _png_parts(cover.render()) == _png_parts(cover.TRACKED.read_bytes())
     assert cover.png_size(cover.write_png(tmp_path / "c.png")) == (cover.WIDTH, cover.HEIGHT)
     (tmp_path / "x.png").write_bytes(b"not a png at all, not at all")
     with pytest.raises(ValueError, match="not a PNG"):
