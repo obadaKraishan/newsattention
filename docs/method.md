@@ -286,6 +286,35 @@ a note to 73 of the 150 events.
 without looking at any answer) is kept blind for a second pass by the same reader, on or after
 2026-11-24, to measure how often two passes agree.
 
+**The recheck, scored once (2026-11-30).** The maintainer answered the copy on 2026-11-24,
+6.88 days after the first sheets were last saved (the workbooks' own saved times).
+`newsattention review-recheck-score` matched the 30 events with their first answers by event
+id, through the sample design and the recheck key, and read only the answer cells and whether a
+note exists.
+
+| | Q1: the event's own article | Q2: the larger story |
+|---|---|---|
+| The same page both times, or none both times | 27 of 30, **90.0%** (Wilson 95%: 74.4 to 96.5) | 25 of 30, **83.3%** (66.4 to 92.7) |
+| Krippendorff's alpha, nominal (the event's pages and "none") | **0.79** (bootstrap 95%: 0.50 to 1.00) | **0.79** (0.62 to 0.94) |
+| "A page" against "none": agreement | 27 of 30, 90.0% (74.4 to 96.5) | 30 of 30, 100% (88.6 to 100) |
+| "A page" against "none": alpha | 0.76 (0.44 to 1.00) | 1.00 |
+| Agreement weighted by the sample design (the recheck measures consistency, not a share of the frame) | 86.1% | 80.0% |
+
+The alpha intervals come from 10,000 resamples of the 30 events (seed 20261130); no resample
+was undefined. All three Q1 differences are "none" on the first pass and a page on the second.
+All five Q2 differences name two different pages, so the two passes always agree on whether an
+event has a larger story at all.
+
+Beside rule version 1: on Q1 the rule scored 82.2% against the first pass, and answering "none"
+every time 86.4%. Two passes of the same reader agree on 90% of events (86.1% weighted), which
+bounds how well any rule can be scored against this reader: a rule cannot be expected to agree
+with one pass much more often than the two passes agree with each other.
+
+The limit: before the recheck was coded, the report of the scoring session listed the events
+where the rule and the reader differed, by sheet number and category. The recheck copy has new
+numbers and a new order, and the maintainer did not read that table before coding. The recheck
+gates nothing: the roles stay out of the release.
+
 **Against answering "none" every time.** A rule that names no page for any event is a fair
 baseline here, because most events have no article of their own:
 
@@ -326,8 +355,9 @@ it passes on a new hand-checked sample.
   been edited seven or more days after their day ended (the latest 23 days after; the edits may
   be small). Each day is therefore read again after 7 days and after 30 days; each re-read
   replaces the earlier one, and the number of events added, removed or changed is logged.
-  An event keeps its id across edits when its first cited source is unchanged; ids that change
-  are logged.
+  An event keeps its id across edits when its first cited source is unchanged. An event whose
+  id changes is logged as one event removed and one added: the log holds no separate count of
+  id changes, only its upper bound (the smaller of the two counts).
 - **Different counting rules.** Country counts (first 10 views per browser per day, human
   filter tightened on 2023-05-25) and language counts (all human views) are kept in separate
   columns and never mixed.
