@@ -17,7 +17,7 @@ URL = "https://huggingface.co/datasets/obadakr/newsattention"
 YEAR = 2026
 #: The day each release was published, and the DOIs of the code and documents on Zenodo (no
 #: data table): one for all versions (it resolves to the latest) and one per release.
-RELEASE_DATES = {"0.1.0": "2026-11-24"}
+RELEASE_DATES = {"0.1.0": "2026-11-24", "0.2.0": "2026-11-30"}
 ZENODO_ALL_VERSIONS = "10.5281/zenodo.24487868"
 ZENODO_RELEASES = {"0.1.0": "10.5281/zenodo.24487869"}
 #: The credit the event text asks for, given after the citation.
