@@ -14,6 +14,11 @@ All notable changes to this project are documented here. The format follows
   version that last changed it (`changed_in`); `release check` holds every file to both.
 - `release compare --pack NEW --previous OLD`: the files new, changed, unchanged and removed
   between two packs, and the bytes a pull request would upload.
+- `newsattention weekly`: the weekly update's own steps, with no request: `next-version` (the
+  next patch version after the dataset's), `missing` (the country files still missing, those
+  asked for again and those no longer asked for) and `summary` (the run's requests and bytes,
+  days, re-reads, missing country files and files new, changed and removed; counts only).
+- `daily --summary FILE` also writes the run's counts as JSON.
 - `docs/paper-facts.md`: the 0.2.0 sections (coverage and tables, events by month and by heading
   and year, links, languages, attention on English event pages, countries, late edits, the cost
   of a weekly version, the recheck, use), computed by `newsattention paper-facts` from the
@@ -32,6 +37,9 @@ All notable changes to this project are documented here. The format follows
 - The daily update asks again for a missing country file for 14 days (was 7), so a file missing
   at one weekly run is asked for at the next.
 - `validate` skips a folder's `superseded/` builds.
+- The card's Updates section: a new version each week by a pull request that the maintainer
+  merges, the files carried over between versions, and how to pin a weekly version by its
+  commit.
 - `docs/data-card.md` describes release 0.2.0 as published, with its DOI and the easy-access
   files; `docs/release-layout.md` describes the easy-access files and which versions are tagged.
 - The method: an event whose id changes is logged as one removed and one added (the log holds no
