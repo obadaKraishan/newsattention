@@ -1,9 +1,10 @@
-## What it is
-
 NewsAttention links each day's news events, as English Wikipedia's Current Events Portal lists
 them, to how many people read the Wikipedia articles each event links to: by language edition
 (exact daily counts) and by country (Wikimedia's published, privacy-protected daily counts),
 with simple measures of attention (baseline, lift, excess views, peak day, half-life, breadth).
+
+{{start_here}}
+## What it is
 
 Version {{version}}: {{events}} events from {{first_day}} to {{last_day}}, linked to {{items}}
 Wikidata items, with views in {{languages}} language editions and {{countries}} countries. It is

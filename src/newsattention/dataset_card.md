@@ -4,6 +4,7 @@
 Version {{version}}, built on {{built}}. Events from {{first_day}} to {{last_day}}; daily views
 from {{views_from}} to {{views_to}}.
 
+{{start_here}}
 ## What it is and who it is for
 
 NewsAttention links each day's news events, as English Wikipedia's Current Events Portal lists
@@ -203,6 +204,12 @@ New versions are made by hand, about once a week, until an automatic daily updat
 Each version's `manifest.json` gives the last day covered and when each source was read. The
 newest months change between versions (new events, the re-reads, the follow-up views); older
 months change only when a 30-day re-read lands in them.
+
+Minor versions are tagged (`v0.1.0`, `v0.2.0`). Versions with new data only (0.2.1, 0.2.2 and
+on) are not: each is the commit titled "NewsAttention 0.2.N" in the dataset's history, and its
+`manifest.json` names it. To load a tagged version, give the tag:
+`load_dataset("{{dataset}}", "events", revision="v0.2.0", split="train")`; for another
+version, give its commit.
 
 ## Not affiliated
 
