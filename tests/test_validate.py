@@ -168,3 +168,17 @@ def test_parquet_files_checked_by_folder_name(tmp_path, capsys):
     empty = pa.table(rows).slice(0, 0)
     pq.write_table(empty, folder / "2025-05.parquet")
     assert validate_file(folder / "2025-05.parquet").errors == ["2025-05.parquet has no rows."]
+
+
+def test_validate_skips_a_folder_of_superseded_builds(tmp_path: Path, capsys):
+    folder = tmp_path / "tables"
+    old = folder / "superseded" / "2026-11-30-old" / "events"
+    old.mkdir(parents=True)
+    (old / "2026-10.parquet").write_bytes(b"not parquet at all")
+    assert main(["validate", str(folder)]) == 0
+    assert "superseded" not in capsys.readouterr().out
+    (folder / "events").mkdir()
+    (folder / "events" / "2026-10.parquet").write_bytes(b"not parquet at all")
+    assert main(["validate", str(folder)]) == 1
+    out = capsys.readouterr().out
+    assert "events/2026-10.parquet" in out and "superseded" not in out

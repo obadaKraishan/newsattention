@@ -7,8 +7,9 @@ after missed days (a weekly run, say) catches up, and a missed day costs nothing
 2. ``reread``: every day whose 7-day or 30-day re-read is due.
 3. ``links``: new linked titles to canonical titles, page ids and Wikidata ids.
 4. ``moves``: the English move log for days not read yet.
-5. ``dp``: the country files from the day after the last one known (and at least the last week,
-   so a missing or empty file is asked for again for a week); then the rows of linked items in
+5. ``dp``: the country files from the day after the last one known (and at least the last 14
+   days, so a file missing or empty at one weekly run is asked for again at the next); then the
+   rows of linked items in
    every file of that window not filtered yet. When new items appeared, every file from 29 days
    before the first new portal day is filtered again, so they get a baseline.
 6. ``api``: for items with no English series yet, English and up to five other languages over
@@ -37,7 +38,8 @@ Say = Callable[[str], None]
 FOLLOW_UPS = (1, 7, 28)
 #: Other languages: one follow-up, for days 0 to 27 of the event.
 OTHER_FOLLOW_UP = 27
-RETRY_MISSING_DAYS = 7
+#: Days a missing or empty country file is asked for again (two weekly runs).
+RETRY_MISSING_DAYS = 14
 
 
 def linked_items(store: Store) -> dict[str, tuple[str, int]]:

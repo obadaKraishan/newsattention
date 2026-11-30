@@ -119,8 +119,8 @@ def test_daily_runs_every_step(make_client, tmp_path):
     assert out["portal"]["read"] == 7  # March 13 to 19: every day after the last one read
     assert out["reread"]["due"] == 1  # the 7-day re-read of March 12
     assert out["links"]["new_items"] == 1
-    assert out["dp"]["download"]["downloaded"] == 8  # the week of retries plus the new day
-    assert out["dp"]["filter"]["days"] == 8  # filtered again for the new item
+    assert out["dp"]["download"]["downloaded"] == 15  # 14 days of retries plus the new day
+    assert out["dp"]["filter"]["days"] == 15  # every file on disk, filtered again for the new item
     # New item Q2: English and German over the whole span; Q1's 7-day follow-up for its
     # March 12 event, from the day before its last fetched day.
     plan = backfill.read_jsonl(store.root / "api" / "plan.jsonl")[1:]
@@ -141,7 +141,7 @@ def test_daily_catches_up_after_missed_days(make_client, tmp_path):
     client, _ = make_client(handler)
     out = daily.run_daily(client, store, TODAY, date(2025, 1, 1), say=lambda m: None)
     assert out["portal"]["read"] == 14 and out["portal"]["from"] == "2025-03-06"
-    assert out["dp"]["from"] == "2025-03-12"  # no file known yet: the last week
+    assert out["dp"]["from"] == "2025-03-05"  # no file known yet: the last 14 days
     follow = [
         p for p in backfill.read_jsonl(store.root / "api" / "plan.jsonl") if p.get("follow_up")
     ]

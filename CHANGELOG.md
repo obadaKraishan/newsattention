@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `release build --previous PACK`: a Parquet file whose rows are the same as in the previous
+  version's pack (compared by a hash of the rows, never of the bytes) is carried over byte for
+  byte and keeps naming the version that wrote it, so a new version replaces only the files
+  whose rows changed. The manifest records each file's rows hash (`rows_sha256`) and the
+  version that last changed it (`changed_in`); `release check` holds every file to both.
+- `release compare --pack NEW --previous OLD`: the files new, changed, unchanged and removed
+  between two packs, and the bytes a pull request would upload.
 - `docs/paper-facts.md`: the 0.2.0 sections (coverage and tables, events by month and by heading
   and year, links, languages, attention on English event pages, countries, late edits, the cost
   of a weekly version, the recheck, use), computed by `newsattention paper-facts` from the
@@ -15,6 +22,16 @@ All notable changes to this project are documented here. The format follows
   with Krippendorff's alpha, and what it means beside rule version 1).
 
 ### Changed
+- The gzipped CSV files are split by year: `csv/<table>/<table>-YYYY.csv.gz`, one file per year
+  of the event's date, for `events`, `event_pages`, `attention`, `attention_summary` and
+  `country_status`; `csv/pages.csv.gz` and `csv/series.csv.gz` stay one file each; `views_api`
+  and `views_dp` stay Parquet only. The rows are sorted, and a file whose content did not
+  change is carried over from the previous version, so a weekly version replaces only the
+  current year's files. This renames 0.2.0's CSV files. The Kaggle mirror keeps one plain CSV
+  per table (the years joined). The card's R and Python lines read every year with a wildcard.
+- The daily update asks again for a missing country file for 14 days (was 7), so a file missing
+  at one weekly run is asked for at the next.
+- `validate` skips a folder's `superseded/` builds.
 - `docs/data-card.md` describes release 0.2.0 as published, with its DOI and the easy-access
   files; `docs/release-layout.md` describes the easy-access files and which versions are tagged.
 - The method: an event whose id changes is logged as one removed and one added (the log holds no
@@ -22,6 +39,11 @@ All notable changes to this project are documented here. The format follows
   0.1.0 was 2026-11-21's, not 2026-11-22's.
 - The README and `CITATION.cff` give release 0.2.0's Zenodo DOI (10.5281/zenodo.24691490) beside
   the all-versions DOI; the next card names it too (`citation.ZENODO_RELEASES`).
+
+### Fixed
+- The cover test compares the PNG header and the decoded pixels, not the compressed bytes
+  (another zlib, such as zlib-ng, compresses the same pixels into other bytes).
+- A gzipped CSV file of the easy-access layer is held to its size limit after gzip closes too.
 
 ## [0.2.0] - 2026-11-30
 
