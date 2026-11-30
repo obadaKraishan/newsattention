@@ -735,6 +735,9 @@ def cmd_daily(args: argparse.Namespace) -> int:
 
     out = daily.run_daily(make_client(args), store_of(args), args.today, SPAN_START)
     _print(out)
+    if args.summary is not None:
+        args.summary.parent.mkdir(parents=True, exist_ok=True)
+        args.summary.write_text(json.dumps(out, indent=1, default=str) + "\n")
     return 0
 
 
@@ -905,4 +908,5 @@ def register(sub: Any) -> None:
 
     p = sub.add_parser("daily", parents=[common], help="the daily update for yesterday")
     p.add_argument("--today", type=date.fromisoformat, default=datetime.now(timezone.utc).date())
+    p.add_argument("--summary", type=Path, help="also write the run's counts here (JSON)")
     p.set_defaults(func=cmd_daily)
