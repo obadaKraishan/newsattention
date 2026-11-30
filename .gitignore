@@ -5,12 +5,14 @@ CLAUDE.md
 docs/session-log.md
 docs/roadmap.md
 
-# Data. data/raw is a symlink to an external drive and is never committed; data/interim/ holds
-# working tables. Tracked in data/: the first sample's request log and, from the backfill on,
-# requests and bytes per day, host and status (call metadata only).
+# Data. data/raw and data/release may be symlinks to an external drive (as may the store and the
+# tables in data/interim/); none is ever committed. Tracked in data/: the first sample's request
+# log and, from the backfill on, requests and bytes per day, host and status (call metadata
+# only).
 data/raw
 data/raw/
 data/interim/
+data/release
 data/release/
 
 # Secrets
