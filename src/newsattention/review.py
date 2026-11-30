@@ -399,6 +399,143 @@ def check_sheet(path: Path | str) -> SheetCheck:
     return out
 
 
+# Reading the answers only ---------------------------------------------------------------------
+
+#: The columns :func:`read_answers` keeps: the event number, the link numbers, the two answers
+#: and the hidden id. The notes column (I) is read only as "a note exists" or not.
+ANSWER_COLUMNS = frozenset({"A", "E", "G", "H", "J"})
+NOTE_COLUMN = "I"
+
+
+def _iter_cells(zf: zipfile.ZipFile, part: str) -> Iterable[ET.Element]:
+    """The cells of a worksheet, one at a time, each cleared after use."""
+    with zf.open(part) as fh:
+        for _, elem in ET.iterparse(fh, events=("end",)):
+            if elem.tag == f"{{{NS['m']}}}c":
+                yield elem
+                elem.clear()
+
+
+def _shared_strings(zf: zipfile.ZipFile, wanted: set[int], notes: set[int]) -> dict[int, Any]:
+    """Only the shared strings at ``wanted`` (as text) and ``notes`` (as "non-blank" only)."""
+    out: dict[int, Any] = {}
+    if "xl/sharedStrings.xml" not in zf.namelist() or not (wanted or notes):
+        return out
+    index = 0
+    with zf.open("xl/sharedStrings.xml") as fh:
+        for _, elem in ET.iterparse(fh, events=("end",)):
+            if elem.tag != f"{{{NS['m']}}}si":
+                continue
+            if index in wanted or index in notes:
+                text = "".join(t.text or "" for t in elem.iter(f"{{{NS['m']}}}t"))
+                out[index] = bool(text.strip()) if index in notes else text
+                del text
+            elem.clear()
+            index += 1
+    return out
+
+
+def read_answers(path: Path | str) -> SheetCheck:
+    """The answers of a filled sheet and nothing else: each event's number, hidden id, number of
+    links, Q1, Q2 and whether a note exists (``note``, a bool). The event text, the titles and
+    a note's words are never kept; the checks are those of :func:`check_sheet`."""
+    with zipfile.ZipFile(path) as zf:
+        values: dict[tuple[str, int], str] = {}
+        shared_at: dict[tuple[str, int], int] = {}
+        note_rows: set[int] = set()
+        note_shared: dict[int, int] = {}
+        for c in _iter_cells(zf, _events_part(zf)):
+            col, row = _col_row(c.get("r", ""))
+            if col not in ANSWER_COLUMNS and col != NOTE_COLUMN:
+                continue
+            kind = c.get("t")
+            if kind == "inlineStr":
+                text = "".join(t.text or "" for t in c.iter(f"{{{NS['m']}}}t"))
+                if col == NOTE_COLUMN:
+                    if text.strip():
+                        note_rows.add(row)
+                elif text.strip():
+                    values[(col, row)] = text.strip()
+                del text
+                continue
+            v = c.find("m:v", NS)
+            if v is None or v.text is None:
+                continue
+            if kind == "s":
+                if col == NOTE_COLUMN:
+                    note_shared[row] = int(v.text)
+                else:
+                    shared_at[(col, row)] = int(v.text)
+            elif col == NOTE_COLUMN:
+                if v.text.strip():
+                    note_rows.add(row)
+            elif v.text.strip():
+                values[(col, row)] = v.text.strip()
+        strings = _shared_strings(zf, set(shared_at.values()), set(note_shared.values()))
+    for ref, i in shared_at.items():
+        text = str(strings.get(i, "")).strip()
+        if text:
+            values[ref] = text
+    note_rows |= {row for row, i in note_shared.items() if strings.get(i) is True}
+
+    out = SheetCheck()
+    for r, nxt in _event_blocks(values):
+        n_links = sum(1 for (c, rr) in values if c == "E" and r < rr < nxt)
+        number = values[("A", r)]
+        out.events += 1
+        answer: dict[str, Any] = {
+            "number": number,
+            "event_id": values.get(("J", r)),
+            "links": n_links,
+            "note": r in note_rows,
+        }
+        fine = True
+        for col, name in (("G", "Q1"), ("H", "Q2")):
+            choice = _as_choice(values.get((col, r)))
+            if choice is None:
+                out.problems.append(f"event {number}: {name} is not answered")
+                fine = False
+            elif choice != NONE and not (isinstance(choice, int) and 1 <= choice <= n_links):
+                out.problems.append(
+                    f"event {number}: {name} must be none or a link number from 1 to {n_links}"
+                )
+                fine = False
+            answer[name] = choice
+        if fine and answer["Q1"] != NONE and answer["Q1"] == answer["Q2"]:
+            out.problems.append(
+                f"event {number}: Q1 and Q2 name the same link; one article cannot be both"
+            )
+            fine = False
+        if answer["event_id"] is None:
+            out.problems.append(f"event {number}: its hidden id is missing; was a column deleted?")
+            fine = False
+        out.complete += fine
+        out.answers.append(answer)
+    if not out.events:
+        out.problems.append("no events found on the Events tab")
+    return out
+
+
+def saved_time(path: Path | str) -> dict[str, str | None]:
+    """When the workbook was last saved, as the program that saved it recorded it
+    (``docProps/core.xml``, ``dcterms:modified``), and the file's own modification time as a
+    second, weaker record. No cell is read."""
+    from datetime import datetime, timezone
+
+    path = Path(path)
+    modified = None
+    with zipfile.ZipFile(path) as zf:
+        if "docProps/core.xml" in zf.namelist():
+            root = ET.fromstring(zf.read("docProps/core.xml"))
+            for elem in root.iter("{http://purl.org/dc/terms/}modified"):
+                modified = (elem.text or "").strip() or None
+    mtime = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)
+    return {
+        "workbook_modified": modified,
+        "file_mtime": mtime.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+
+
 # Drawing the sample ---------------------------------------------------------------------------
 
 YEAR_SIZES = {2023: 38, 2024: 38, 2025: 37, 2026: 37}
