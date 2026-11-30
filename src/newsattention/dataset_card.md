@@ -200,16 +200,22 @@ arrive with the next re-read. This version's removal list has {{removal_entries}
 
 ## Updates
 
-New versions are made by hand, about once a week, until an automatic daily update is in place.
-Each version's `manifest.json` gives the last day covered and when each source was read. The
-newest months change between versions (new events, the re-reads, the follow-up views); older
-months change only when a 30-day re-read lands in them.
+A new version comes each week. On Mondays a job on the maintainer's computer reads the new
+days, rebuilds the tables, builds and checks the next version, and opens a pull request on this
+dataset; the maintainer reviews it and merges it, and the merge is the release. Each version's
+`manifest.json` gives the last day covered and when each source was read. The newest months
+change between versions (new events, the re-reads, the follow-up views); older months change
+when a 30-day re-read lands in them, and `views_api`'s when a newly linked article brings its
+earlier views. A file whose rows did not change is kept byte for byte from the version before:
+`manifest.json` gives each file's rows hash (`rows_sha256`) and the version that last changed it
+(`changed_in`), and each Parquet file names that version in its metadata.
 
-Minor versions are tagged (`v0.1.0`, `v0.2.0`). Versions with new data only (0.2.1, 0.2.2 and
-on) are not: each is the commit titled "NewsAttention 0.2.N" in the dataset's history, and its
-`manifest.json` names it. To load a tagged version, give the tag:
-`load_dataset("{{dataset}}", "events", revision="v0.2.0", split="train")`; for another
-version, give its commit.
+Minor versions are tagged (`v0.1.0`, `v0.2.0`). The weekly versions (0.2.1, 0.2.2 and on) are
+not: each is the commit titled "NewsAttention 0.2.N" in the dataset's history (Files and
+versions, then History), and its `manifest.json` names it. To load a tagged version, give the
+tag: `load_dataset("{{dataset}}", "events", revision="v0.2.0", split="train")`. To pin a weekly
+version, give its commit the same way: `revision="<commit>"`, the full commit id from the
+history.
 
 ## Not affiliated
 
