@@ -36,6 +36,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any, Literal
 
+import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
@@ -194,6 +195,52 @@ def size_category(rows: int) -> str:
         if rows < limit:
             return name
     return "n>10B"
+
+
+def _hash_array(h: Any, arr: pa.Array) -> None:
+    """Feed one column's validity and values into ``h`` in a fixed layout: whatever the
+    chunks, the compression or the bytes under a null slot, the same values give the same
+    bytes."""
+    h.update(np.packbits(pc.is_valid(arr).to_numpy(zero_copy_only=False)).tobytes())
+    t = arr.type
+    if pa.types.is_list(t) or pa.types.is_large_list(t):
+        lengths = pc.fill_null(pc.list_value_length(arr), 0)
+        h.update(lengths.to_numpy(zero_copy_only=False).astype("<i8").tobytes())
+        _hash_array(h, arr.flatten())
+    elif pa.types.is_string(t) or pa.types.is_large_string(t):
+        filled = pc.fill_null(arr, "")
+        wide = pa.types.is_large_string(t)
+        lengths = pc.binary_length(filled).to_numpy(zero_copy_only=False).astype("<i8")
+        h.update(lengths.tobytes())
+        _, offsets, data = filled.buffers()
+        if len(filled) and data is not None:
+            off = np.frombuffer(offsets, dtype="<i8" if wide else "<i4")
+            first, last = off[filled.offset], off[filled.offset + len(filled)]
+            h.update(memoryview(data)[first:last])
+    elif pa.types.is_boolean(t):
+        values = pc.fill_null(arr, False).to_numpy(zero_copy_only=False)
+        h.update(np.packbits(values).tobytes())
+    elif pa.types.is_date32(t):
+        h.update(pc.fill_null(arr.cast(pa.int32()), 0).to_numpy().astype("<i4").tobytes())
+    elif pa.types.is_timestamp(t) or pa.types.is_date64(t):
+        h.update(pc.fill_null(arr.cast(pa.int64()), 0).to_numpy().astype("<i8").tobytes())
+    elif pa.types.is_integer(t) or pa.types.is_floating(t):
+        values = pc.fill_null(arr, 0).to_numpy()
+        h.update(values.astype(values.dtype.newbyteorder("<")).tobytes())
+    else:
+        raise TypeError(f"rows_sha256: no fixed layout for the type {t}")
+
+
+def rows_sha256(table: pa.Table) -> str:
+    """The SHA-256 of a table's rows: the row count, then each column's name and Arrow type,
+    its validity and its values in a fixed layout. The schema's metadata (which names the
+    version) and the file's bytes play no part, so a file whose rows did not change between
+    two versions has the same rows hash."""
+    h = hashlib.sha256(f"rows {table.num_rows}\n".encode())
+    for field, col in zip(table.schema, table.columns, strict=True):
+        h.update(f"\ncolumn {field.name} {field.type}\n".encode())
+        _hash_array(h, col.combine_chunks())
+    return h.hexdigest()
 
 
 def sha256(path: Path) -> str:
@@ -374,6 +421,51 @@ def _pack_path(spec: TableSpec, source: Path) -> str:
     return f"{spec.name}/{source.stem if spec.monthly else spec.name}.parquet"
 
 
+VERSION_KEY = b"newsattention.version"
+
+
+def file_version(path: Path) -> str:
+    """The version a pack's Parquet file names in its metadata: the version that wrote it."""
+    return (pq.read_schema(path).metadata or {}).get(VERSION_KEY, b"").decode()
+
+
+def previous_pack(previous: Path | str | None) -> tuple[Path | None, dict[str, Any]]:
+    """The previous version's pack and its manifest (none: every file is written new)."""
+    if previous is None:
+        return None, {}
+    prev = Path(previous)
+    mpath = prev / "manifest.json"
+    if not mpath.exists():
+        raise FileNotFoundError(
+            f"{prev}: no manifest.json; give --previous the folder of the previous version's "
+            "pack (as checked against the dataset's main branch)."
+        )
+    return prev, json.loads(mpath.read_text())
+
+
+def changed_in(entry: Mapping[str, Any], manifest: Mapping[str, Any]) -> str:
+    """The version that last changed a file (manifests before 0.2.1 do not say: their own)."""
+    return str(entry.get("changed_in") or manifest.get("version", ""))
+
+
+def _carried_from(prev: Path | None, rel: str, target: Path, rows_hash: str) -> str | None:
+    """The version that wrote the previous pack's file at ``rel``, when the new file at
+    ``target`` (whose rows hash is ``rows_hash``) has the same rows, the same columns and
+    types, and the same metadata but the version; otherwise None."""
+    if prev is None or not (prev / rel).exists():
+        return None
+    old, new = pq.read_schema(prev / rel), pq.read_schema(target)
+    if not old.remove_metadata().equals(new.remove_metadata()):
+        return None
+    meta_old = {k: v for k, v in (old.metadata or {}).items() if k != VERSION_KEY}
+    meta_new = {k: v for k, v in (new.metadata or {}).items() if k != VERSION_KEY}
+    if meta_old != meta_new:
+        return None
+    if rows_sha256(pq.read_table(prev / rel)) != rows_hash:
+        return None
+    return (old.metadata or {}).get(VERSION_KEY, b"").decode() or None
+
+
 def build_pack(
     tables_dir: Path | str,
     out_dir: Path | str,
@@ -384,14 +476,22 @@ def build_pack(
     logs: Iterable[Path | str] = (),
     code_commit: str | None = None,
     built_at: datetime | None = None,
+    previous: Path | str | None = None,
 ) -> dict[str, Any]:
-    """Write the pack into ``out_dir`` (which must not exist yet) and return its manifest."""
+    """Write the pack into ``out_dir`` (which must not exist yet) and return its manifest.
+
+    With ``previous`` (the previous version's pack), a Parquet file whose rows, columns and
+    metadata (but the version) are the same as there is carried over byte for byte, and keeps
+    naming the version that wrote it; every other file is written new and names ``version``.
+    The manifest records each file's rows hash and the version that last changed it.
+    """
     tables_dir, out_dir = Path(tables_dir), Path(out_dir)
     if out_dir.exists() and any(out_dir.iterdir()):
         raise FileExistsError(
             f"{out_dir} already holds files; move it aside (a pack is written once) and build "
             "again."
         )
+    prev, prev_manifest = previous_pack(previous)
     entries = read_removals(removals)
     sets = removal_sets(entries)
     built = (built_at or datetime.now(timezone.utc)).replace(microsecond=0)
@@ -414,6 +514,10 @@ def build_pack(
             target = out_dir / rel
             target.parent.mkdir(parents=True, exist_ok=True)
             pq.write_table(table, target, compression="zstd")
+            rows_hash = rows_sha256(pq.read_table(target))
+            written_by = _carried_from(prev, rel, target, rows_hash)
+            if written_by is not None and prev is not None:
+                shutil.copyfile(prev / rel, target)
             files.append(
                 {
                     "path": rel,
@@ -421,6 +525,8 @@ def build_pack(
                     "rows": table.num_rows,
                     "bytes": target.stat().st_size,
                     "sha256": sha256(target),
+                    "rows_sha256": rows_hash,
+                    "changed_in": written_by or version,
                     "license": spec.license,
                 }
             )
@@ -428,11 +534,14 @@ def build_pack(
     access_files: list[dict[str, Any]] = []
     access_facts: dict[str, Any] = {}
     if access.has_layer(version):
-        access_files, access_facts = access.build(out_dir, version, files, table_specs())
+        access_files, access_facts = access.build(
+            out_dir, version, files, table_specs(), previous=prev, previous_manifest=prev_manifest
+        )
     manifest = {
         "name": "newsattention",
         "dataset": DATASET,
         "version": version,
+        "previous_version": prev_manifest.get("version"),
         "built_at": built.isoformat().replace("+00:00", "Z"),
         "code": {"version": __version__, "commit": code_commit, "repository": REPO_URL},
         "span": {
@@ -780,7 +889,18 @@ def check_pack(pack_dir: Path | str, removals: Path | str | None = None) -> list
             )
         if spec.name == "events" and meta.get(b"newsattention.credit", b"").decode() != CREDIT:
             problems.append(f"{rel}: the event text's credit line is missing or changed.")
+        wrote = meta.get(VERSION_KEY, b"").decode()
+        last = changed_in(entry, manifest)
+        if wrote != last:
+            problems.append(
+                f"{rel}: the file names version {wrote!r}, the manifest says it last changed in "
+                f"{last!r}; build the pack again."
+            )
+        elif access.version_tuple(last) > access.version_tuple(manifest.get("version", "0")):
+            problems.append(f"{rel}: last changed in {last}, after the pack's own version.")
         table = pf.read()
+        if "rows_sha256" in entry and rows_sha256(table) != entry["rows_sha256"]:
+            problems.append(f"{rel}: its rows differ from the manifest's rows hash.")
         if spec.license == CC0:
             problems += _cc0_problems(rel, table, text_set)
         problems += _zero_problems(rel, spec.name, table)
@@ -1186,6 +1306,41 @@ def check_kaggle(kaggle_dir: Path | str, pack_dir: Path | str) -> list[str]:
 # --- the command line -------------------------------------------------------------------------
 
 
+def pack_listing(pack: Path | str) -> dict[str, tuple[int, str]]:
+    """Every file of a pack, by its path: (bytes, SHA-256)."""
+    pack = Path(pack)
+    m = json.loads((pack / "manifest.json").read_text())
+    out = {
+        e["path"]: (e["bytes"], e["sha256"]) for e in [*m["files"], *(m.get("access_files") or [])]
+    }
+    for name in PACK_FILES:
+        path = pack / name
+        out[name] = (path.stat().st_size, sha256(path))
+    return out
+
+
+def compare_packs(pack: Path | str, previous: Path | str) -> dict[str, Any]:
+    """What a pull request from ``previous`` to ``pack`` changes: the files new, changed,
+    unchanged and removed (by path and SHA-256), and the bytes to upload (new and changed)."""
+    new, old = pack_listing(pack), pack_listing(previous)
+    added = sorted(p for p in new if p not in old)
+    changed = sorted(p for p in new if p in old and new[p][1] != old[p][1])
+    removed = sorted(p for p in old if p not in new)
+    upload = [*added, *changed]
+    return {
+        "pack": json.loads((Path(pack) / "manifest.json").read_text())["version"],
+        "previous": json.loads((Path(previous) / "manifest.json").read_text())["version"],
+        "files": len(new),
+        "new": [{"path": p, "bytes": new[p][0]} for p in added],
+        "changed": [{"path": p, "bytes": new[p][0]} for p in changed],
+        "unchanged": len(new) - len(upload),
+        "removed": removed,
+        "upload_files": len(upload),
+        "upload_bytes": sum(new[p][0] for p in upload),
+        "pack_bytes": sum(b for b, _ in new.values()),
+    }
+
+
 def git_head() -> str | None:
     import subprocess
 
@@ -1206,6 +1361,7 @@ def cmd_build(args: Any) -> int:
         store_root=args.store,
         logs=args.log or [],
         code_commit=git_head(),
+        previous=args.previous,
     )
     print(
         f"pack {manifest['version']}: {len(manifest['files'])} files, {manifest['rows']:,} rows, "
@@ -1215,11 +1371,18 @@ def cmd_build(args: Any) -> int:
         print(f"  {name:<18} {t['files']:>3} files {t['rows']:>13,} rows {_mb(t['bytes']):>10}")
     for e in manifest.get("access_files") or []:
         print(f"  layer {e['path']:<36} {e['rows']:>13,} rows {_mb(e['bytes']):>10}")
-    for name, why in (manifest.get("access") or {}).get("csv_left_out", {}).items():
-        print(
-            f"  layer csv/{name}.csv.gz: over the limit after {why['rows_written']:,} "
-            f"of {why['rows']:,} rows; Parquet only"
-        )
+    for name, why in (manifest.get("access") or {}).get("csv_parquet_only", {}).items():
+        print(f"  layer: {name} Parquet only ({why})")
+
+    def carried(entries: list[dict[str, Any]]) -> int:
+        return sum(1 for e in entries if e.get("changed_in") != manifest["version"])
+
+    layer = manifest.get("access_files") or []
+    print(
+        f"carried over from {manifest.get('previous_version') or 'no previous pack'}: "
+        f"{carried(manifest['files'])} of {len(manifest['files'])} Parquet files, "
+        f"{carried(layer)} of {len(layer)} easy-access files"
+    )
     problems = check_pack(args.out, args.removals)
     for p in problems:
         print("PROBLEM:", p)
@@ -1238,6 +1401,25 @@ def cmd_check(args: Any) -> int:
     for p in problems:
         print("PROBLEM:", p)
     return 1 if problems else 0
+
+
+def cmd_compare(args: Any) -> int:
+    out = compare_packs(args.pack, args.previous)
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(out, indent=2) + "\n")
+    print(
+        f"{out['pack']} against {out['previous']}: {len(out['new'])} files new, "
+        f"{len(out['changed'])} changed, {out['unchanged']} unchanged, {len(out['removed'])} "
+        f"removed; to upload {out['upload_files']} files, {_mb(out['upload_bytes'])} "
+        f"(the pack holds {out['files']} files, {_mb(out['pack_bytes'])})"
+    )
+    for kind in ("new", "changed"):
+        for e in out[kind]:
+            print(f"  {kind:<8} {e['path']:<44} {_mb(e['bytes']):>10}")
+    for path in out["removed"]:
+        print(f"  removed  {path}")
+    return 0
 
 
 def cmd_kaggle(args: Any) -> int:
@@ -1317,7 +1499,17 @@ def register(sub: Any) -> None:
     b.add_argument("--removals", type=Path, default=Path("data/removals.csv"))
     b.add_argument("--store", type=Path, default=Path("data/interim/store"))
     b.add_argument("--log", type=Path, action="append", help="request logs (for the read dates)")
+    b.add_argument(
+        "--previous",
+        type=Path,
+        help="the previous version's pack: files whose rows did not change are carried over",
+    )
     b.set_defaults(func=cmd_build)
+    cmp_ = rsub.add_parser("compare", help="files new, changed and removed against a pack")
+    cmp_.add_argument("--pack", type=Path, required=True)
+    cmp_.add_argument("--previous", type=Path, required=True)
+    cmp_.add_argument("--out", type=Path, help="write the comparison as JSON")
+    cmp_.set_defaults(func=cmd_compare)
     c = rsub.add_parser("check", help="check a pack (and its Kaggle folder)")
     c.add_argument("--pack", type=Path, required=True)
     c.add_argument("--kaggle", type=Path)

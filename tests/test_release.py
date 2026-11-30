@@ -11,6 +11,7 @@ import zlib
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -589,3 +590,138 @@ def test_kaggle_takes_at_most_five_tags():
     assert len(release.KAGGLE_KEYWORDS) <= release.KAGGLE_MAX_TAGS
     meta = {"keywords": [*release.KAGGLE_KEYWORDS, "news"][: release.KAGGLE_MAX_TAGS + 1]}
     assert any("at most 5" in p for p in release.kaggle_metadata_problems(meta))
+
+
+# --- the carry-over: a file whose rows did not change keeps its bytes -----------------------
+
+
+def _build(tmp_path: Path, version: str, name: str, previous: Path | None = None) -> Path:
+    out = tmp_path / name
+    release.build_pack(
+        tmp_path / "tables",
+        out,
+        version,
+        built_at=datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc),
+        previous=previous,
+    )
+    return out
+
+
+def test_a_rebuild_with_the_same_rows_carries_every_parquet_file_over(tmp_path: Path):
+    make_tables(tmp_path)
+    first = _build(tmp_path, "0.2.0", "first")
+    second = _build(tmp_path, "0.2.1", "second", previous=first)
+    m1, m2 = manifest_of(first), manifest_of(second)
+    assert m2["previous_version"] == "0.2.0"
+    for a, b in zip(m1["files"], m2["files"], strict=True):
+        assert (second / b["path"]).read_bytes() == (first / a["path"]).read_bytes()
+        assert b["changed_in"] == "0.2.0" and b["rows_sha256"] == a["rows_sha256"]
+        assert release.file_version(second / b["path"]) == "0.2.0"
+    assert release.check_pack(second) == []
+    cmp_ = release.compare_packs(second, first)
+    changed = {e["path"] for e in cmp_["changed"]}
+    # Only the files that state the version or the build time change.
+    assert changed == {"README.md", "LICENSES.md", "manifest.json", "00_start_here_events.xlsx"}
+    assert cmp_["new"] == [] and cmp_["removed"] == []
+    assert cmp_["unchanged"] == cmp_["files"] - 4
+
+
+def test_a_changed_month_is_written_new_and_names_the_new_version(tmp_path: Path):
+    t = make_tables(tmp_path)
+    first = _build(tmp_path, "0.2.0", "first")
+    views = pq.read_table(t / "views_api" / "2026-10.parquet")
+    more = views.set_column(4, "views", pa.array([501, 300, 40], pa.int64()))
+    pq.write_table(more, t / "views_api" / "2026-10.parquet")
+    second = _build(tmp_path, "0.2.1", "second", previous=first)
+    by = {f["path"]: f for f in manifest_of(second)["files"]}
+    assert by["views_api/2026-10.parquet"]["changed_in"] == "0.2.1"
+    assert release.file_version(second / "views_api/2026-10.parquet") == "0.2.1"
+    assert by["events/2026-10.parquet"]["changed_in"] == "0.2.0"
+    assert release.check_pack(second) == []
+    cmp_ = release.compare_packs(second, first)
+    assert "views_api/2026-10.parquet" in {e["path"] for e in cmp_["changed"]}
+
+
+def test_the_same_rows_with_other_metadata_are_not_carried_over(tmp_path: Path):
+    make_tables(tmp_path)
+    first = _build(tmp_path, "0.2.0", "first")
+    rel = "series/series.parquet"
+    old = pq.read_table(first / rel)
+    meta = {**old.schema.metadata, b"newsattention.note": b"another note"}
+    pq.write_table(old.replace_schema_metadata(meta), first / rel, compression="zstd")
+    second = _build(tmp_path, "0.2.1", "second", previous=first)
+    by = {f["path"]: f for f in manifest_of(second)["files"]}
+    assert by[rel]["changed_in"] == "0.2.1" and by["pages/pages.parquet"]["changed_in"] == "0.2.0"
+    with pytest.raises(FileNotFoundError, match="no manifest.json"):
+        _build(tmp_path, "0.2.2", "third", previous=tmp_path / "nowhere")
+
+
+def test_the_check_holds_each_file_to_its_version_and_rows_hash(tmp_path: Path):
+    make_tables(tmp_path)
+    first = _build(tmp_path, "0.2.0", "first")
+    second = _build(tmp_path, "0.2.1", "second", previous=first)
+    m = manifest_of(second)
+    m["files"][0]["changed_in"] = "0.2.1"
+    m["files"][1]["rows_sha256"] = "0" * 64
+    (second / "manifest.json").write_text(json.dumps(m))
+    problems = release.check_pack(second)
+    assert any("the manifest says it last changed in '0.2.1'" in p for p in problems)
+    assert any("rows differ from the manifest's rows hash" in p for p in problems)
+    m["files"][0]["changed_in"] = "0.2.0"
+    m["version"] = "0.1.9"
+    (second / "manifest.json").write_text(json.dumps(m))
+    assert any("after the pack's own version" in p for p in release.check_pack(second))
+
+
+def test_rows_sha256_sees_the_rows_and_nothing_else():
+    t = pa.table(
+        {
+            "s": pa.array(["a", None, "ccc", ""]),
+            "n": pa.array([1, None, 3, 4], pa.int16()),
+            "f": pa.array([0.5, 1.5, None, 2.0]),
+            "b": pa.array([True, None, False, True]),
+            "d": pa.array([date(2026, 1, 1), None, date(2026, 1, 3), date(2026, 1, 4)]),
+            "ts": pa.array(
+                [datetime(2026, 1, 1, tzinfo=timezone.utc)] * 4, pa.timestamp("s", "UTC")
+            ),
+            "l": pa.array([["x", "y"], None, [], ["z"]]),
+        }
+    )
+    h = release.rows_sha256(t)
+    # chunks, metadata and a slice's offset change nothing
+    chunked = pa.Table.from_batches(t.to_batches(max_chunksize=1))
+    assert release.rows_sha256(chunked) == h
+    assert release.rows_sha256(t.replace_schema_metadata({b"v": b"1"})) == h
+    padded = pa.concat_tables([t.slice(0, 1), t]).slice(1)
+    assert release.rows_sha256(padded) == h
+    # bytes under a null slot change nothing
+    base = pa.array([7, 0, 9], pa.int64())
+    valid = pa.array([True, False, True]).buffers()[1]
+    garbage = pa.py_buffer(np.array([7, 12345, 9], dtype="<i8").tobytes())
+    a = pa.Array.from_buffers(pa.int64(), 3, [valid, base.buffers()[1]], null_count=1)
+    b = pa.Array.from_buffers(pa.int64(), 3, [valid, garbage], null_count=1)
+    assert release.rows_sha256(pa.table({"x": a})) == release.rows_sha256(pa.table({"x": b}))
+    # a value, a null, a name or a type changes the hash
+    assert release.rows_sha256(t.set_column(1, "n", pa.array([1, None, 3, 5], pa.int16()))) != h
+    assert release.rows_sha256(t.set_column(0, "s", pa.array(["a", "", "ccc", ""]))) != h
+    assert release.rows_sha256(t.rename_columns(["s2", *t.column_names[1:]])) != h
+    assert release.rows_sha256(t.set_column(1, "n", t["n"].cast(pa.int32()))) != h
+    with pytest.raises(TypeError, match="no fixed layout"):
+        release.rows_sha256(pa.table({"m": pa.array([{"k": 1}])}))
+
+
+def test_compare_on_the_command_line(tmp_path: Path, capsys):
+    make_tables(tmp_path)
+    first = _build(tmp_path, "0.2.0", "first")
+    args = ["release", "build", "--version", "0.2.1", "--tables", str(tmp_path / "tables")]
+    args += ["--out", str(tmp_path / "second"), "--previous", str(first)]
+    store, log = make_store(tmp_path)
+    args += ["--store", str(store), "--log", str(log)]
+    assert cli.main(args) == 0
+    assert "carried over from 0.2.0: 9 of 9 Parquet files" in capsys.readouterr().out
+    out = tmp_path / "cmp.json"
+    cmp_ = ["release", "compare", "--pack", str(tmp_path / "second"), "--previous", str(first)]
+    assert cli.main([*cmp_, "--out", str(out)]) == 0
+    printed = capsys.readouterr().out
+    assert "0.2.1 against 0.2.0: 0 files new, 4 changed" in printed
+    assert json.loads(out.read_text())["upload_files"] == 4

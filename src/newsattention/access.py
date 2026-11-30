@@ -14,17 +14,23 @@ the only files the card's configurations point at):
   the license and the credit, how to cite) and a Fields sheet;
 - ``codebook.csv``: every column of every table and of the start-here file, with its table,
   type, meaning, allowed values and license;
-- ``csv/<table>.csv.gz``: each table as one gzipped CSV, unless that file passes about 500 MB;
-  such a table stays Parquet only.
+- gzipped CSV files of the tables (from 0.2.1): ``csv/<table>/<table>-YYYY.csv.gz``, one per
+  year of the event's date, for the tables keyed by an event (:data:`YEARLY`), so a new version
+  replaces only the current year's files; ``csv/pages.csv.gz`` and ``csv/series.csv.gz``, one
+  file each; ``views_api`` and ``views_dp`` stay Parquet only (:data:`PARQUET_ONLY`). Version
+  0.2.0 had one file per table, ``csv/<table>.csv.gz``.
 
 The Kaggle mirror carries the start-here files and the codebook as they are, and each table as
-a plain ``<table>.csv`` (Kaggle unpacks a gzipped file on upload) when that CSV is at most about
-500 MB.
+one plain ``<table>.csv`` (the yearly files joined, the header once; Kaggle unpacks a gzipped
+file on upload) when that CSV is at most about 500 MB.
 
 **Cells.** Yes and no are 1 and 0; a list's items are joined with ``"; "`` and an empty list is
 an empty cell; dates are ``YYYY-MM-DD`` and times ISO 8601 in UTC; numbers are written with the
-fewest digits that read back as the same value; an empty cell has no value. A gzipped file has
-no time in its header, so the same rows give the same bytes.
+fewest digits that read back as the same value; an empty cell has no value.
+
+**The same rows give the same bytes.** The rows are sorted (:data:`SORT_KEYS`), the gzip level
+is fixed and the gzip header holds no time. A file whose content is the same as in the previous
+version's pack is carried over byte for byte, so a different zlib cannot change it either.
 
 :func:`build` writes the files and returns their manifest entries; :func:`problems` checks them
 against the pack's Parquet files, so a CSV can never say what its table does not.
@@ -37,6 +43,7 @@ import gzip
 import hashlib
 import io
 import re
+import shutil
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -56,9 +63,39 @@ CODEBOOK = "codebook.csv"
 CSV_DIR = "csv"
 #: The first version that carries the layer; the release check fails on a later one without it.
 FIRST_VERSION = (0, 2, 0)
-#: A gzipped CSV past this size is not written (the table stays Parquet only); on Kaggle, a
-#: plain CSV past it is left out.
+#: No gzipped CSV file may pass this size (the build stops); on Kaggle, a table's plain CSV
+#: past it is left out.
 CSV_MAX_BYTES = 500_000_000
+#: The tables keyed by an event's date: one gzipped CSV file per year of that date.
+YEARLY = ("events", "event_pages", "attention", "attention_summary", "country_status")
+#: Where each yearly table's year is read: a date column, or the event id (``YYYY-MM-DD-...``).
+YEAR_OF = {
+    "events": "date",
+    "event_pages": "event_id",
+    "attention": "event_date",
+    "attention_summary": "event_date",
+    "country_status": "event_date",
+}
+#: The tables that come as Parquet only, and why (version 0.2.0 measured it: as one gzipped CSV
+#: file, views_api passed 500 MB after 113 million of its 142 million rows, views_dp after 42
+#: million of 59 million).
+PARQUET_ONLY = {
+    "views_api": "keyed by the day of the views; over 500 MB as one gzipped CSV file",
+    "views_dp": "keyed by the day of the views; over 500 MB as one gzipped CSV file",
+}
+#: The order of each table's CSV rows. The sort is stable, so rows that tie keep the build's
+#: order: a day's events stay in the portal's order.
+SORT_KEYS: dict[str, tuple[str, ...]] = {
+    "events": ("date",),
+    "event_pages": ("event_id", "link_order"),
+    "pages": ("page_id",),
+    "series": ("qid", "page_id", "project"),
+    "attention": ("event_date", "event_id"),
+    "attention_summary": ("event_date", "event_id"),
+    "country_status": ("event_date", "event_id"),
+}
+#: The layout of the table CSV files a manifest records (0.2.0's had none: one per table).
+CSV_LAYOUT = "yearly"
 LIST_JOIN = "; "
 GZIP_LEVEL = 9
 BATCH = 65_536
@@ -369,11 +406,44 @@ def text_schema(schema: pa.Schema) -> pa.Schema:
     return text_table(schema.empty_table()).schema
 
 
-def table_batches(paths: Sequence[Path]) -> Iterator[pa.Table]:
-    """The rows of a table's Parquet files, in order, batch by batch, as text columns."""
+def table_batches(paths: Sequence[Path], table: str | None = None) -> Iterator[pa.Table]:
+    """The rows of a table's Parquet files, file by file, batch by batch, as text columns;
+    with ``table``, each file's rows in that table's order (:data:`SORT_KEYS`). Each monthly
+    file holds one month of event dates, so sorting file by file sorts the whole."""
+    keys = [(k, "ascending") for k in SORT_KEYS.get(table or "", ())]
     for path in paths:
-        for batch in pq.ParquetFile(path).iter_batches(batch_size=BATCH):
-            yield text_table(pa.Table.from_batches([batch]))
+        if not keys:
+            for batch in pq.ParquetFile(path).iter_batches(batch_size=BATCH):
+                yield text_table(pa.Table.from_batches([batch]))
+            continue
+        t = pq.read_table(path)
+        t = t.take(pc.sort_indices(t, sort_keys=keys))
+        for batch in t.to_batches(max_chunksize=BATCH):
+            yield text_table(pa.Table.from_batches([batch], schema=t.schema))
+
+
+def join_csv(pack: Path, sources: Sequence[str], sink: Any = None) -> dict[str, Any]:
+    """The plain CSV of a table as one file: its gzipped files in order, the header once (the
+    header has no line break in it). Written to ``sink`` when given; returns its bytes and
+    SHA-256, and those of each source's plain content."""
+    whole = _Count(sink)
+    each: list[tuple[int, str]] = []
+    header: bytes | None = None
+    for rel in sources:
+        one = _Count()
+        with gzip.open(pack / rel, "rb") as fh:
+            first = fh.readline()
+            one.write(first)
+            if header is None:
+                header = first
+                whole.write(first)
+            elif first != header:
+                raise AccessError(f"{rel}: its header differs from {sources[0]}'s.")
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                one.write(chunk)
+                whole.write(chunk)
+        each.append((one.n, one.h.hexdigest()))
+    return {"csv_bytes": whole.n, "csv_sha256": whole.h.hexdigest(), "each": each}
 
 
 class _Count(io.RawIOBase):
@@ -425,6 +495,9 @@ def write_csv(
         writer.close()
         if gz is not None:
             gz.close()
+        if too_large is None and limit is not None and disk.n > limit:
+            # gzip keeps its last bytes until it closes: the size is final only now.
+            too_large = TooLarge(rows, disk.n, limit)
     if too_large is not None:
         tmp.unlink()
         raise too_large
@@ -760,14 +833,59 @@ def _entry(pack: Path, path: Path, kind: str, rows: int, lic: str, **more: Any) 
     }
 
 
+def csv_targets(
+    files: Sequence[Mapping[str, Any]],
+) -> list[tuple[str, str, int | None, list[str]]]:
+    """Each table CSV file of a pack: (its path, its table, its year or None, the Parquet
+    files it holds, in order). A yearly table's monthly files are named ``YYYY-MM.parquet``
+    after the month of the event's date."""
+    out: list[tuple[str, str, int | None, list[str]]] = []
+    for name in dict.fromkeys(f["table"] for f in files):
+        if name in PARQUET_ONLY:
+            continue
+        paths = [f["path"] for f in files if f["table"] == name]
+        if name not in YEARLY:
+            out.append((f"{CSV_DIR}/{name}.csv.gz", name, None, paths))
+            continue
+        for year in sorted({int(Path(p).stem[:4]) for p in paths}):
+            part = [p for p in paths if Path(p).stem.startswith(f"{year}-")]
+            out.append((f"{CSV_DIR}/{name}/{name}-{year}.csv.gz", name, year, part))
+    return out
+
+
+def _last_changed(entry: Mapping[str, Any], manifest: Mapping[str, Any]) -> str:
+    """The version that last changed a file (a manifest before 0.2.1 does not say: its own)."""
+    return str(entry.get("changed_in") or manifest.get("version", ""))
+
+
 def build(
     pack: Path,
     version: str,
     files: Sequence[Mapping[str, Any]],
     tables: Sequence[tuple[str, pa.Schema, str]],
     say: Any = print,
+    previous: Path | None = None,
+    previous_manifest: Mapping[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Write the layer into the pack; return its manifest entries and facts."""
+    """Write the layer into the pack; return its manifest entries and facts.
+
+    With ``previous`` (the previous version's pack, and its manifest), a file whose content is
+    the same as the previous pack's file at the same path is carried over byte for byte (a
+    gzipped CSV file by the SHA-256 of its plain content) and keeps the version that last
+    changed it; every other file names ``version``.
+    """
+    prev_manifest = previous_manifest or {}
+    prev_entries = {e["path"]: e for e in prev_manifest.get("access_files") or []}
+
+    def last_changed(target: Path) -> str:
+        """For a file whose bytes are its content: the previous pack's version for it when
+        the previous pack's file has the same bytes."""
+        rel = target.relative_to(pack).as_posix()
+        old = prev_entries.get(rel)
+        if previous is not None and old is not None and old.get("sha256") == sha256(target):
+            return _last_changed(old, prev_manifest)
+        return version
+
     entries: list[dict[str, Any]] = []
     table = start_here_table(pack, files)
     schema = text_schema(table.schema)
@@ -779,44 +897,81 @@ def build(
         )
     target = pack / START_HERE
     info = write_csv(target, schema, [text_table(table)])
-    entries.append(_entry(pack, target, "start_here", info["rows"], CC_BY_SA))
+    entries.append(
+        _entry(pack, target, "start_here", info["rows"], CC_BY_SA, changed_in=last_changed(target))
+    )
     rows = codebook_rows(tables)
     book = pack / START_HERE_XLSX
     fields = [r for r in rows if r[0] == START_HERE_TABLE]
     write_start_here_book(book, version, target, table.schema, fields)
-    entries.append(_entry(pack, book, "start_here_xlsx", table.num_rows, CC_BY_SA))
-    write_small_csv(pack / CODEBOOK, CODEBOOK_HEADER, rows)
-    entries.append(_entry(pack, pack / CODEBOOK, "codebook", len(rows), CC0))
-    say(f"layer: {START_HERE} {table.num_rows:,} rows; {START_HERE_XLSX}; {CODEBOOK} {len(rows)}")
-    left_out: dict[str, dict[str, int]] = {}
-    for name, release_schema, lic in tables:
-        paths = _paths(pack, files, name)
-        target = pack / CSV_DIR / f"{name}.csv.gz"
-        total = sum(f["rows"] for f in files if f["table"] == name)
-        try:
-            info = write_csv(
-                target, text_schema(release_schema), table_batches(paths), CSV_MAX_BYTES
-            )
-        except TooLarge as exc:
-            left_out[name] = {"rows": total, "rows_written": exc.rows, "bytes_written": exc.written}
-            say(
-                f"layer: {name}: passed {CSV_MAX_BYTES:,} bytes gzipped after {exc.rows:,} of "
-                f"{total:,} rows; Parquet only"
-            )
-            continue
-        entries.append(
-            _entry(
-                pack,
-                target,
-                "table_csv",
-                info["rows"],
-                lic,
-                table=name,
-                csv_bytes=info["csv_bytes"],
-                csv_sha256=info["csv_sha256"],
-            )
+    entries.append(
+        _entry(
+            pack, book, "start_here_xlsx", table.num_rows, CC_BY_SA, changed_in=last_changed(book)
         )
-        say(f"layer: {target.relative_to(pack)} {info['bytes'] / 1e6:,.1f} MB")
+    )
+    write_small_csv(pack / CODEBOOK, CODEBOOK_HEADER, rows)
+    entries.append(
+        _entry(
+            pack, pack / CODEBOOK, "codebook", len(rows), CC0,
+            changed_in=last_changed(pack / CODEBOOK),
+        )
+    )  # fmt: skip
+    say(f"layer: {START_HERE} {table.num_rows:,} rows; {START_HERE_XLSX}; {CODEBOOK} {len(rows)}")
+    specs = {name: (release_schema, lic) for name, release_schema, lic in tables}
+    carried = 0
+    for rel, name, year, parts in csv_targets(files):
+        release_schema, lic = specs[name]
+        text = text_schema(release_schema)
+        paths = [pack / p for p in parts]
+        target = pack / rel
+        old = prev_entries.get(rel)
+        same = None
+        if previous is not None and old is not None and (previous / rel).exists():
+            digest = csv_digest(text, table_batches(paths, name))
+            if digest["csv_sha256"] == old.get("csv_sha256"):
+                same = digest
+        if same is not None and previous is not None and old is not None:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(previous / rel, target)
+            info, last = same, _last_changed(old, prev_manifest)
+            carried += 1
+        else:
+            try:
+                info = write_csv(target, text, table_batches(paths, name), CSV_MAX_BYTES)
+            except TooLarge as exc:
+                raise AccessError(
+                    f"{rel}: passed {CSV_MAX_BYTES:,} bytes gzipped after {exc.rows:,} rows; "
+                    "a CSV file of the layer must stay under it (split the table finer, or "
+                    "list it in PARQUET_ONLY)."
+                ) from None
+            last = version
+        more: dict[str, Any] = {"table": name}
+        if year is not None:
+            more["year"] = year
+        more |= {"csv_bytes": info["csv_bytes"], "csv_sha256": info["csv_sha256"]}
+        entries.append(
+            _entry(pack, target, "table_csv", info["rows"], lic, **more, changed_in=last)
+        )
+    csv_entries = [e for e in entries if e["kind"] == "table_csv"]
+    say(
+        f"layer: {len(csv_entries)} table CSV files, {carried} carried over from "
+        f"{prev_manifest.get('version') or 'no previous pack'}"
+    )
+    csv_tables: dict[str, dict[str, Any]] = {}
+    for name in dict.fromkeys(e["table"] for e in csv_entries):
+        mine = [e for e in csv_entries if e["table"] == name]
+        joined = join_csv(pack, [e["path"] for e in mine])
+        csv_tables[name] = {
+            "files": len(mine),
+            "rows": sum(e["rows"] for e in mine),
+            "bytes": sum(e["bytes"] for e in mine),
+            "csv_bytes": joined["csv_bytes"],
+            "csv_sha256": joined["csv_sha256"],
+        }
+        say(
+            f"layer: {name}: {len(mine)} CSV file(s), {csv_tables[name]['bytes'] / 1e6:,.1f} MB "
+            f"gzipped, {joined['csv_bytes'] / 1e6:,.1f} MB as one plain CSV"
+        )
     facts = {
         "first_version": ".".join(map(str, FIRST_VERSION)),
         "start_here_rows": table.num_rows,
@@ -824,12 +979,12 @@ def build(
         "excel_max_rows": workbook.MAX_ROWS,
         "excel_max_cell": workbook.MAX_CELL,
         "csv_limit_bytes": CSV_MAX_BYTES,
-        "csv_left_out": left_out,
-        "kaggle_csv": [
-            e["table"]
-            for e in entries
-            if e["kind"] == "table_csv" and e["csv_bytes"] <= CSV_MAX_BYTES
-        ],
+        "csv_layout": CSV_LAYOUT,
+        "csv_parquet_only": {
+            t: why for t, why in PARQUET_ONLY.items() if any(f["table"] == t for f in files)
+        },
+        "csv_tables": csv_tables,
+        "kaggle_csv": [t for t, c in csv_tables.items() if c["csv_bytes"] <= CSV_MAX_BYTES],
     }
     return entries, facts
 
@@ -840,15 +995,40 @@ def _as_read(text: str) -> str:
     return workbook.clean(text).replace("\r\n", "\n").replace("\r", "\n")
 
 
-def expected_paths(manifest: Mapping[str, Any]) -> list[str]:
-    """The layer's files a pack of this version must hold."""
+def yearly(manifest: Mapping[str, Any]) -> bool:
+    """Whether the pack's table CSV files are one per year (from 0.2.1) or one per table."""
+    return (manifest.get("access") or {}).get("csv_layout") == CSV_LAYOUT
+
+
+def _table_targets(manifest: Mapping[str, Any]) -> list[tuple[str, str, int | None, list[str]]]:
+    files = manifest["files"]
+    if yearly(manifest):
+        return csv_targets(files)
     gone = set((manifest.get("access") or {}).get("csv_left_out") or {})
     return [
-        START_HERE,
-        START_HERE_XLSX,
-        CODEBOOK,
-        *(f"{CSV_DIR}/{t}.csv.gz" for t in manifest["tables"] if t not in gone),
+        (f"{CSV_DIR}/{t}.csv.gz", t, None, [f["path"] for f in files if f["table"] == t])
+        for t in manifest["tables"]
+        if t not in gone
     ]
+
+
+def expected_paths(manifest: Mapping[str, Any]) -> list[str]:
+    """The layer's files a pack of this version must hold."""
+    return [START_HERE, START_HERE_XLSX, CODEBOOK, *(t[0] for t in _table_targets(manifest))]
+
+
+def _year_problems(rel: str, name: str, year: int, paths: Sequence[Path]) -> list[str]:
+    column = YEAR_OF[name]
+    years: set[int] = set()
+    for p in paths:
+        col = pq.read_table(p, columns=[column])[column]
+        if column == "event_id":
+            years.update(int(v) for v in pc.unique(pc.utf8_slice_codeunits(col, 0, 4)).to_pylist())
+        else:
+            years.update(d.year for d in pc.unique(col).to_pylist() if d is not None)
+    if years - {year}:
+        return [f"{rel}: holds rows of the years {sorted(years - {year})}, not only {year}."]
+    return []
 
 
 def problems(
@@ -860,16 +1040,25 @@ def problems(
         return []
     out: list[str] = []
     listed = {e["path"]: e for e in manifest.get("access_files") or []}
-    for rel in expected_paths(manifest):
+    expected = expected_paths(manifest)
+    for rel in expected:
         if rel not in listed:
             out.append(f"{rel}: a file of the easy-access layer is missing from the manifest.")
         elif not (pack / rel).exists():
             out.append(f"{rel}: a file of the easy-access layer is missing.")
+    for rel in listed:
+        if rel not in expected:
+            out.append(f"{rel}: listed in the manifest, but no table or year of the pack has it.")
     facts = manifest.get("access") or {}
-    limit = facts.get("csv_limit_bytes", CSV_MAX_BYTES)
-    for name, why in (facts.get("csv_left_out") or {}).items():
-        if not why.get("bytes_written", 0) > limit:
-            out.append(f"manifest.json: {name} is left out as CSV without passing the limit.")
+    if yearly(manifest):
+        for name in facts.get("csv_parquet_only") or {}:
+            if name not in PARQUET_ONLY:
+                out.append(f"manifest.json: {name} is called Parquet only; its CSV files ship.")
+    else:
+        limit = facts.get("csv_limit_bytes", CSV_MAX_BYTES)
+        for name, why in (facts.get("csv_left_out") or {}).items():
+            if not why.get("bytes_written", 0) > limit:
+                out.append(f"manifest.json: {name} is left out as CSV without passing the limit.")
     if out:
         return out
     files = manifest["files"]
@@ -903,61 +1092,115 @@ def problems(
             out.append(f"{START_HERE_XLSX}: the Fields sheet differs from the codebook.")
         if not workbook.read_sheet(book, READ_ME_SHEET):
             out.append(f"{START_HERE_XLSX}: the Read me sheet is empty.")
-    # Each table's CSV: its content regenerated from the Parquet files.
-    for name, release_schema, lic in tables:
-        rel = f"{CSV_DIR}/{name}.csv.gz"
-        e = listed.get(rel)
-        if e is None:
-            continue
+    # Each table's CSV files: their content regenerated from the Parquet files, in order.
+    specs = {name: (release_schema, lic) for name, release_schema, lic in tables}
+    rows_of = {f["path"]: f["rows"] for f in files}
+    by_table: dict[str, list[str]] = {}
+    for rel, name, year, parts in _table_targets(manifest):
+        e = listed[rel]
+        release_schema, lic = specs[name]
         if e.get("license") != lic:
             out.append(f"{rel}: license {e.get('license')!r}; the table {name} is {lic}.")
         n, digest = plain_digest(pack / rel)
         if (n, digest) != (e["csv_bytes"], e["csv_sha256"]):
             out.append(f"{rel}: its content differs from the manifest.")
             continue
-        regen = csv_digest(text_schema(release_schema), table_batches(_paths(pack, files, name)))
-        if regen["csv_sha256"] != digest or regen["rows"] != manifest["tables"][name]["rows"]:
+        paths = [pack / p for p in parts]
+        regen = csv_digest(text_schema(release_schema), table_batches(paths, name))
+        rows_want = sum(rows_of[p] for p in parts)
+        if regen["csv_sha256"] != digest or regen["rows"] != rows_want:
             out.append(f"{rel}: its rows differ from the table's Parquet files.")
+        elif e["rows"] != rows_want:
+            out.append(f"{rel}: {e['rows']} rows in the manifest, {rows_want} in the table.")
+        if year is not None:
+            out += _year_problems(rel, name, year, paths)
+        by_table.setdefault(name, []).append(rel)
+    if yearly(manifest):
+        whole = facts.get("csv_tables") or {}
+        for name, rels in by_table.items():
+            joined = join_csv(pack, rels)
+            want_t = whole.get(name) or {}
+            if (joined["csv_bytes"], joined["csv_sha256"]) != (
+                want_t.get("csv_bytes"),
+                want_t.get("csv_sha256"),
+            ):
+                out.append(f"manifest.json: the CSV of {name} as one file is not as listed.")
     return out
 
 
 # --- the Kaggle mirror ----------------------------------------------------------------------
 
 
-def kaggle_files(manifest: Mapping[str, Any]) -> list[tuple[str, Mapping[str, Any]]]:
-    """(name on Kaggle, pack entry) of each layer file the mirror carries."""
-    out: list[tuple[str, Mapping[str, Any]]] = []
-    for e in manifest.get("access_files") or []:
-        if e["kind"] == "table_csv":
-            if e["csv_bytes"] <= CSV_MAX_BYTES:
-                out.append((f"{e['table']}.csv", e))
-        else:
-            out.append((Path(e["path"]).name, e))
+def kaggle_files(manifest: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """(name on Kaggle, what it is) of each layer file the mirror carries: the start-here files
+    and the codebook as they are, and each table's CSV as one plain file (its gzipped files
+    joined, the header once) when that file is at most :data:`CSV_MAX_BYTES`. Each item gives
+    its kind, table, rows, license, its files in the pack, and the SHA-256 and bytes the
+    Kaggle file must have."""
+    out: list[tuple[str, dict[str, Any]]] = []
+    layer = manifest.get("access_files") or []
+    for e in layer:
+        if e["kind"] != "table_csv":
+            out.append(
+                (
+                    Path(e["path"]).name,
+                    {
+                        "kind": e["kind"], "table": e.get("table"), "rows": e["rows"],
+                        "license": e["license"], "sources": [e["path"]],
+                        "sha256": e["sha256"], "bytes": e["bytes"],
+                    },
+                )
+            )  # fmt: skip
+    whole = (manifest.get("access") or {}).get("csv_tables")
+    if whole is None:  # 0.2.0: one gzipped file per table
+        whole = {
+            e["table"]: {
+                "rows": e["rows"],
+                "csv_bytes": e["csv_bytes"],
+                "csv_sha256": e["csv_sha256"],
+            }
+            for e in layer
+            if e["kind"] == "table_csv"
+        }
+    for name, w in whole.items():
+        if w["csv_bytes"] > CSV_MAX_BYTES:
+            continue
+        mine = [e for e in layer if e["kind"] == "table_csv" and e["table"] == name]
+        out.append(
+            (
+                f"{name}.csv",
+                {
+                    "kind": "table_csv", "table": name, "rows": w["rows"],
+                    "license": mine[0]["license"], "sources": [e["path"] for e in mine],
+                    "sha256": w["csv_sha256"], "bytes": w["csv_bytes"],
+                },
+            )
+        )  # fmt: skip
     return out
 
 
 def build_kaggle(pack: Path, out: Path, manifest: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Copy the layer into the Kaggle folder: the start-here files and the codebook as they
-    are, each table's CSV unzipped. Returns the Kaggle manifest's entries."""
+    are, each table's CSV files joined into one plain file. Returns the Kaggle manifest's
+    entries."""
     entries = []
-    for name, e in kaggle_files(manifest):
+    for name, f in kaggle_files(manifest):
         target = out / name
-        if e["kind"] == "table_csv":
-            with gzip.open(pack / e["path"], "rb") as src, target.open("wb") as dst:
-                for chunk in iter(lambda: src.read(1 << 20), b""):
-                    dst.write(chunk)
+        if f["kind"] == "table_csv":
+            with target.open("wb") as dst:
+                join_csv(pack, f["sources"], dst)
         else:
-            target.write_bytes((pack / e["path"]).read_bytes())
+            target.write_bytes((pack / f["sources"][0]).read_bytes())
         entries.append(
             {
                 "path": name,
-                "kind": e["kind"],
-                "table": e.get("table"),
-                "rows": e["rows"],
+                "kind": f["kind"],
+                "table": f["table"],
+                "rows": f["rows"],
                 "bytes": target.stat().st_size,
                 "sha256": sha256(target),
-                "license": e["license"],
-                "from": e["path"],
+                "license": f["license"],
+                "from": f["sources"],
             }
         )
     return entries
@@ -971,15 +1214,15 @@ def kaggle_problems(
         return []
     problems_: list[str] = []
     have = {e["path"]: e for e in kaggle_manifest.get("access_files") or []}
-    for name, e in kaggle_files(pack_manifest):
+    for name, f in kaggle_files(pack_manifest):
         k = have.get(name)
         path = out / name
         if k is None or not path.exists():
             problems_.append(f"Kaggle folder: {name} of the easy-access layer is missing.")
             continue
-        want = e["csv_sha256"] if e["kind"] == "table_csv" else e["sha256"]
-        if sha256(path) != want or k["sha256"] != want:
-            problems_.append(f"Kaggle folder: {name} differs from the pack's {e['path']}.")
+        if sha256(path) != f["sha256"] or k["sha256"] != f["sha256"]:
+            what = f"CSV files of {f['table']}" if f["kind"] == "table_csv" else f["sources"][0]
+            problems_.append(f"Kaggle folder: {name} differs from the pack's {what}.")
     for p in out.iterdir():
         if p.name.lower().startswith("readme"):
             problems_.append("Kaggle folder: a README file (the description is the page).")
@@ -992,25 +1235,51 @@ def kaggle_problems(
 
 
 def r_lines(kaggle: bool = False) -> str:
-    """Three lines of base R that join the events with their measures, from the CSV files."""
-    at = f"{KAGGLE_INPUT}/%s.csv" if kaggle else f"{CSV_DIR}/%s.csv.gz"
+    """Base R that joins the events with their measures, from the CSV files (on Hugging Face,
+    every year's file, found by a wildcard)."""
+    if kaggle:
+        at = f"{KAGGLE_INPUT}/%s.csv"
+        return "\n".join(
+            [
+                f'events <- read.csv("{at % "events"}", encoding = "UTF-8")',
+                f'measures <- read.csv("{at % "attention_summary"}", encoding = "UTF-8")',
+                'x <- merge(events, measures, by = "event_id")',
+            ]
+        )
     return "\n".join(
         [
-            f'events <- read.csv("{at % "events"}", encoding = "UTF-8")',
-            f'measures <- read.csv("{at % "attention_summary"}", encoding = "UTF-8")',
+            "read_years <- function(t) {",
+            f'  files <- Sys.glob(sprintf("{CSV_DIR}/%s/%s-*.csv.gz", t, t))',
+            '  do.call(rbind, lapply(files, read.csv, encoding = "UTF-8"))',
+            "}",
+            'events <- read_years("events")',
+            'measures <- read_years("attention_summary")',
             'x <- merge(events, measures, by = "event_id")',
         ]
     )
 
 
 def python_lines(kaggle: bool = False) -> str:
-    """Three lines of Python (pandas) that do the same join from the Parquet files."""
-    at = f"{KAGGLE_INPUT}/%s.parquet" if kaggle else "%s"
+    """Python (pandas) that does the same join: on Hugging Face from every year's CSV file,
+    found by a wildcard; on Kaggle from the Parquet files."""
+    if kaggle:
+        at = f"{KAGGLE_INPUT}/%s.parquet"
+        return "\n".join(
+            [
+                "import pandas as pd",
+                f'events = pd.read_parquet("{at % "events"}")',
+                f'x = events.merge(pd.read_parquet("{at % "attention_summary"}"), on="event_id")',
+            ]
+        )
     return "\n".join(
         [
+            "import glob",
             "import pandas as pd",
-            f'events = pd.read_parquet("{at % "events"}")',
-            f'x = events.merge(pd.read_parquet("{at % "attention_summary"}"), on="event_id")',
+            "def read_years(t):",
+            f'    files = sorted(glob.glob(f"{CSV_DIR}/{{t}}/{{t}}-*.csv.gz"))',
+            "    return pd.concat(pd.read_csv(f) for f in files)",
+            'events = read_years("events")',
+            'x = events.merge(read_years("attention_summary"), on="event_id")',
         ]
     )
 
@@ -1019,28 +1288,66 @@ def _mb(n: int) -> str:
     return f"{n / 1e6:,.1f} MB"
 
 
+WHAT = {
+    "start_here": "every event, one row each, with per-event summaries",
+    "start_here_xlsx": "the same rows in Excel, with a Read me and a Fields sheet",
+    "codebook": "every column of every table: type, meaning, allowed values, license",
+    "table_csv": "the table `{}` as CSV",
+}
+
+
 def access_table(manifest: Mapping[str, Any], kaggle: bool = False) -> str:
-    """The table of the layer's files (file, what it is, rows, size, license)."""
-    what = {
-        "start_here": "every event, one row each, with per-event summaries",
-        "start_here_xlsx": "the same rows in Excel, with a Read me and a Fields sheet",
-        "codebook": "every column of every table: type, meaning, allowed values, license",
-        "table_csv": "the table `{}` as CSV",
-    }
+    """The table of the layer's files (file, what it is, rows, size, license); on Hugging Face
+    a table's yearly files share one row, their folder."""
     rows = ["| File | What it is | Rows | Size | License |", "|---|---|---:|---:|---|"]
+
+    def row(name: str, what: str, n: int, size: int, lic: str) -> None:
+        rows.append(f"| `{name}` | {what} | {n:,} | {_mb(size)} | {LICENSE_WORDS[lic]} |")
+
     if kaggle:
-        listed = [
-            (name, e, e["csv_bytes"] if e["kind"] == "table_csv" else e["bytes"])
-            for name, e in kaggle_files(manifest)
-        ]
-    else:
-        listed = [(e["path"], e, e["bytes"]) for e in manifest.get("access_files") or []]
-    for name, e, size in listed:
-        rows.append(
-            f"| `{name}` | {what[e['kind']].format(e.get('table'))} | {e['rows']:,} | "
-            f"{_mb(size)} | {LICENSE_WORDS[e['license']]} |"
+        for name, f in kaggle_files(manifest):
+            row(name, WHAT[f["kind"]].format(f["table"]), f["rows"], f["bytes"], f["license"])
+        return "\n".join(rows)
+    layer = manifest.get("access_files") or []
+    for e in layer:
+        if e["kind"] != "table_csv":
+            row(e["path"], WHAT[e["kind"]], e["rows"], e["bytes"], e["license"])
+    tables_ = [e for e in layer if e["kind"] == "table_csv"]
+    for name in dict.fromkeys(e["table"] for e in tables_):
+        mine = [e for e in tables_ if e["table"] == name]
+        n, size, lic = (
+            sum(e["rows"] for e in mine),
+            sum(e["bytes"] for e in mine),
+            mine[0]["license"],
         )
+        years = [e["year"] for e in mine if "year" in e]
+        if years:
+            what = (
+                WHAT["table_csv"].format(name)
+                + f", one file per year of the event's date ({min(years)} to {max(years)}; "
+                + f"{len(mine)} file{'s' if len(mine) > 1 else ''})"
+            )
+            row(f"{CSV_DIR}/{name}/", what, n, size, lic)
+        else:
+            row(mine[0]["path"], WHAT["table_csv"].format(name), n, size, lic)
     return "\n".join(rows)
+
+
+def _parquet_only(manifest: Mapping[str, Any]) -> list[str]:
+    facts = manifest.get("access") or {}
+    if yearly(manifest):
+        return list(facts.get("csv_parquet_only") or {})
+    return list(facts.get("csv_left_out") or {})
+
+
+def _one_year(manifest: Mapping[str, Any]) -> str:
+    """The path of the latest yearly CSV file of events (for the card's examples)."""
+    years = [
+        e["year"]
+        for e in manifest.get("access_files") or []
+        if e["kind"] == "table_csv" and e.get("table") == "events" and "year" in e
+    ]
+    return f"{CSV_DIR}/events/events-{max(years)}.csv.gz" if years else f"{CSV_DIR}/events.csv.gz"
 
 
 def start_here_section(manifest: Mapping[str, Any], kaggle: bool = False) -> str:
@@ -1050,11 +1357,24 @@ def start_here_section(manifest: Mapping[str, Any], kaggle: bool = False) -> str
         return ""
     facts = manifest.get("access") or {}
     n = facts.get("start_here_rows", 0)
-    gone = list(facts.get("csv_left_out") or {})
-    k_have = {e["table"] for name, e in kaggle_files(manifest) if e["kind"] == "table_csv"}
+    gone = _parquet_only(manifest)
+    k_have = {f["table"] for name, f in kaggle_files(manifest) if f["kind"] == "table_csv"}
     k_gone = [t for t in manifest["tables"] if t not in k_have]
-    csv_of = (lambda t: f"`{t}.csv`") if kaggle else (lambda t: f"`{CSV_DIR}/{t}.csv.gz`")
     parquet_of = (lambda t: f"`{t}.parquet`") if kaggle else (lambda t: f"`{t}/`")
+    one = _one_year(manifest)
+    if kaggle:
+        csv_sentence = "The tables also come as CSV files (`events.csv` and the rest)."
+    elif yearly(manifest):
+        csv_sentence = (
+            "The tables also come as gzipped CSV files in `csv/`: one file per year of the "
+            f"event's date for the tables of events (`{one}` and the rest), and one file each "
+            "for `pages` and `series`."
+        )
+    else:
+        csv_sentence = (
+            "Every table also comes as one gzipped CSV file in `csv/` (`csv/events.csv.gz` and "
+            "the rest)."
+        )
     lines = [
         "## Start here",
         "",
@@ -1071,19 +1391,17 @@ def start_here_section(manifest: Mapping[str, Any], kaggle: bool = False) -> str
         "- **For analysis:** the Parquet files, "
         + ("one file per table" if kaggle else "one folder per table (the configurations)")
         + ", are the full release. Parquet is a compressed file format for tables that keeps "
-        "each column's type; R, Python and DuckDB read it directly. "
-        + (
-            "The tables also come as CSV files (" + csv_of("events") + " and the rest)."
-            if kaggle
-            else "Every table also comes as one gzipped CSV file in `csv/` ("
-            + csv_of("events")
-            + " and the rest)."
-        ),
+        "each column's type; R, Python and DuckDB read it directly. " + csv_sentence,
         "",
     ]
     out_as_csv = k_gone if kaggle else gone
     if out_as_csv:
-        size = "over 500 MB as a CSV file" if kaggle else "over 500 MB as a gzipped CSV file"
+        if kaggle:
+            size = "over 500 MB as a CSV file"
+        elif yearly(manifest):
+            size = "keyed by the day of the views, and over 500 MB as one gzipped CSV file"
+        else:
+            size = "over 500 MB as a gzipped CSV file"
         lines.append(
             f"Parquet only ({size}): "
             + ", ".join(f"`{t}` ({parquet_of(t)})" for t in out_as_csv)
@@ -1121,7 +1439,7 @@ def start_here_section(manifest: Mapping[str, Any], kaggle: bool = False) -> str
         '- **Stata:** `import delimited using "events.csv", varnames(1) encoding(utf-8) '
         "bindquote(strict)`" + ("." if kaggle else ", on an unzipped CSV file."),
         "- **R:** `read.csv("
-        + (f'"{KAGGLE_INPUT}/events.csv"' if kaggle else '"csv/events.csv.gz"')
+        + (f'"{KAGGLE_INPUT}/events.csv"' if kaggle else f'"{one}"')
         + ")` reads a "
         + ("CSV file" if kaggle else "gzipped CSV file as it is")
         + "; `arrow::read_parquet("
@@ -1133,20 +1451,23 @@ def start_here_section(manifest: Mapping[str, Any], kaggle: bool = False) -> str
         + ")` reads "
         + ("a table" if kaggle else "a table's folder")
         + ", and `pandas.read_csv("
-        + (f'"{KAGGLE_INPUT}/events.csv"' if kaggle else '"csv/events.csv.gz"')
-        + ")` its CSV.",
+        + (f'"{KAGGLE_INPUT}/events.csv"' if kaggle else f'"{one}"')
+        + ")` "
+        + ("its CSV." if kaggle else "one year's CSV file."),
         "",
         "In the CSV files and the workbook, 1 is yes and 0 is no, an empty cell has no value, a "
         'list\'s items are joined with "; ", dates are YYYY-MM-DD and times are in UTC.',
         "",
         "**Joining the events with their measures** (one row per event, linked item and language "
-        "edition). In R, from the CSV files:",
+        "edition). In R, from the CSV files"
+        + ("" if kaggle else " (every year's file, found by a wildcard)")
+        + ":",
         "",
         "```r",
         r_lines(kaggle),
         "```",
         "",
-        "In Python, from the Parquet files:",
+        "In Python, from the Parquet files:" if kaggle else "In Python (pandas), the same:",
         "",
         "```python",
         python_lines(kaggle),

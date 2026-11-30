@@ -44,6 +44,66 @@ def richer_summary(t: Path) -> None:
     write(t / "attention_summary" / "2026-10.parquet", rows, tables.SUMMARY_SCHEMA)
 
 
+E0, DEC31 = "2025-12-31-00aa11bb", date(2025, 12, 31)
+
+
+def add_older_year(t: Path) -> None:
+    """One invented event on 2025-12-31, in every table keyed by an event's date."""
+    when = datetime(2026, 1, 2, tzinfo=timezone.utc)
+    write(
+        t / "events" / "2025-12.parquet",
+        {
+            "event_id": [E0], "date": [DEC31], "category": ["Arts and culture"],
+            "text": ["An invented choir of Fakeland sings a new year song for the whole coast."],
+            "portal_page": ["Portal:Current events/2025 December 31"], "revision_id": [100],
+            "source_domains": [["example.net"]], "story_titles": [[]], "depth": [0],
+            "retrieved_at": [when],
+        },
+        tables.EVENTS_SCHEMA,
+    )  # fmt: skip
+    write(
+        t / "event_pages" / "2025-12.parquet",
+        {
+            "event_id": [E0], "qid": ["Q1"], "project": ["en.wikipedia"], "page_id": [11],
+            "page_title": ["Fakeland"], "link_order": [1], "in_text": [True],
+            "story_level": [None], "role": ["context"], "role_confidence": ["low"],
+        },
+        tables.EVENT_PAGES_SCHEMA,
+    )  # fmt: skip
+    write(
+        t / "attention" / "2025-12.parquet",
+        {
+            "event_id": [E0], "event_date": [DEC31], "qid": ["Q1"], "page_id": [None],
+            "project": ["en.wikipedia"], "country": [""], "date": [DEC31],
+            "days_since_event": [0], "views": [80], "baseline": [40.0], "lift": [2.0],
+            "source": ["api"],
+        },
+        tables.ATTENTION_SCHEMA,
+    )  # fmt: skip
+    summary = dict.fromkeys(tables.SUMMARY_SCHEMA.names)
+    summary.update(
+        event_id=E0, event_date=DEC31, qid="Q1", project="en.wikipedia", baseline=40.0,
+        views_day0=80, lift_day0=2.0, peak_day=0, peak_views=80, half_life_censored=False,
+        observed_days=1, joined=False, countries_day0=0, languages_lift2=0,
+    )  # fmt: skip
+    write(
+        t / "attention_summary" / "2025-12.parquet",
+        {k: [v] for k, v in summary.items()},
+        tables.SUMMARY_SCHEMA,
+    )
+    write(
+        t / "country_status" / "2025-12.parquet",
+        {
+            "event_id": [E0], "event_date": [DEC31], "qid": ["Q1"], "project": ["en.wikipedia"],
+            "country": ["FR"], "country_status": ["not_published"],
+            "baseline_published_days": [0], "baseline_file_days": [28],
+            "baseline_median": [None], "views_day0": [None], "views_day1": [None],
+            "lift_day0": [None], "older_method_days": [0],
+        },
+        tables.COUNTRY_SCHEMA,
+    )  # fmt: skip
+
+
 def build(tmp_path: Path, version: str = "0.2.0", name: str = "pack") -> Path:
     t = make_tables(tmp_path) if not (tmp_path / "tables").exists() else tmp_path / "tables"
     richer_summary(t)
@@ -76,14 +136,18 @@ def test_the_layer_is_built_listed_and_passes_the_check(pack: Path):
     assert release.check_pack(pack) == []
     paths = [e["path"] for e in m["access_files"]]
     assert paths[:3] == [access.START_HERE, access.START_HERE_XLSX, access.CODEBOOK]
-    assert sorted(paths[3:]) == sorted(f"csv/{t}.csv.gz" for t in release.SPECS)
+    yearly = [f"csv/{t}/{t}-2026.csv.gz" for t in access.YEARLY]
+    assert sorted(paths[3:]) == sorted([*yearly, "csv/pages.csv.gz", "csv/series.csv.gz"])
     lic = {e["path"]: e["license"] for e in m["access_files"]}
     assert lic[access.START_HERE] == lic[access.START_HERE_XLSX] == release.CC_BY_SA
-    assert (
-        lic["csv/events.csv.gz"] == release.CC_BY_SA and lic["csv/views_dp.csv.gz"] == release.CC0
-    )
+    assert lic["csv/events/events-2026.csv.gz"] == release.CC_BY_SA
+    assert lic["csv/series.csv.gz"] == release.CC0
     assert lic[access.CODEBOOK] == release.CC0
-    assert m["access"]["start_here_rows"] == 2 and m["access"]["csv_left_out"] == {}
+    facts = m["access"]
+    assert facts["start_here_rows"] == 2 and facts["csv_layout"] == "yearly"
+    assert set(facts["csv_parquet_only"]) == {"views_api", "views_dp"}
+    assert set(facts["csv_tables"]) == set(release.SPECS) - {"views_api", "views_dp"}
+    assert all(e["changed_in"] == "0.2.0" for e in m["access_files"])
     # The Parquet files and their totals are those of a pack without the layer.
     assert all(f["path"].endswith(".parquet") for f in m["files"])
     assert m["rows"] == sum(f["rows"] for f in m["files"])
@@ -158,12 +222,13 @@ def test_each_table_csv_says_what_its_parquet_files_say(pack: Path):
         rows = rows_of(pack / e["path"])
         assert len(rows) == m["tables"][e["table"]]["rows"] == e["rows"]
         assert list(rows[0]) == m["tables"][e["table"]]["columns"]
-    views = rows_of(pack / "csv/views_api.csv.gz")
-    assert views[0]["joined"] == "1" and views[0]["noisy"] == "0" and views[0]["country"] == ""
+    series = rows_of(pack / "csv/series.csv.gz")
+    assert series[0]["joined"] == "1" and series[1]["joined"] == "0"
     pages = rows_of(pack / "csv/pages.csv.gz")
     assert pages[0]["old_titles"] == "Fake Land" and pages[0]["move_dates"] == "2025-01-01"
+    assert not (pack / "csv" / "views_api.csv.gz").exists()
     # the same rows give the same bytes: no time in the gzip header
-    raw = (pack / "csv/events.csv.gz").read_bytes()
+    raw = (pack / "csv/events/events-2026.csv.gz").read_bytes()
     assert raw[4:8] == b"\0\0\0\0"
 
 
@@ -195,33 +260,33 @@ def test_the_check_fails_when_a_layer_file_is_missing_or_says_something_else(
     assert any(
         "csv/series.csv.gz: a file of the easy-access layer is missing" in p for p in problems
     )
+    # a listed file no table or year has
+    m3 = manifest_of(pack)
+    extra = dict(m3["access_files"][-1], path="csv/events/events-1999.csv.gz")
+    m3["access_files"].append(extra)
+    (pack / "manifest.json").write_text(json.dumps(m3))
+    assert any("no table or year of the pack has it" in p for p in release.check_pack(pack))
 
 
-def test_a_table_over_the_limit_stays_parquet_only_and_the_card_says_so(
-    tmp_path: Path, monkeypatch
-):
-    real = access.write_csv
-
-    def capped(target, schema, batches, limit=None):
-        if target.name.startswith("views_") and limit is not None:
-            for _ in batches:
-                pass
-            raise access.TooLarge(3, limit + 1, limit)
-        return real(target, schema, batches, limit)
-
-    monkeypatch.setattr(access, "write_csv", capped)
-    pack = build(tmp_path)
-    m = manifest_of(pack)
-    assert set(m["access"]["csv_left_out"]) == {"views_api", "views_dp"}
-    assert not (pack / "csv" / "views_api.csv.gz").exists()
-    assert release.check_pack(pack) == []
+def test_the_views_are_parquet_only_and_the_card_says_so(pack: Path):
     card = (pack / "README.md").read_text()
-    assert "Parquet only (over 500 MB as a gzipped CSV file): `views_api` (`views_api/`)" in card
+    assert (
+        "Parquet only (keyed by the day of the views, and over 500 MB as one gzipped CSV file): "
+        "`views_api` (`views_api/`), `views_dp` (`views_dp/`)."
+    ) in card
     assert "`attention` holds each event's language views on days 0 to 28" in card
-    # a claim of the limit without the bytes to show it is refused
-    m["access"]["csv_left_out"]["views_api"]["bytes_written"] = 10
+    assert "one file per year of the event's date (2026 to 2026; 1 file)" in card
+    # a table called Parquet only that is not is refused
+    m = manifest_of(pack)
+    m["access"]["csv_parquet_only"]["series"] = "made up"
     (pack / "manifest.json").write_text(json.dumps(m))
-    assert any("without passing the limit" in p for p in release.check_pack(pack))
+    assert any("series is called Parquet only" in p for p in release.check_pack(pack))
+
+
+def test_a_csv_file_over_the_limit_stops_the_build(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(access, "CSV_MAX_BYTES", 10)
+    with pytest.raises(access.AccessError, match="must stay under it"):
+        build(tmp_path)
 
 
 def test_write_csv_stops_at_its_limit_and_leaves_nothing(tmp_path: Path):
@@ -278,12 +343,12 @@ def test_the_kaggle_folder_carries_the_layer_flat_and_unzipped(pack: Path, tmp_p
     names = sorted(p.name for p in out.iterdir())
     assert names[0] == access.START_HERE
     assert access.START_HERE_XLSX in names and access.CODEBOOK in names
-    assert "events.csv" in names and "views_api.csv" in names
+    assert "events.csv" in names and "views_api.csv" not in names
     assert not any(n.endswith(".gz") or n.lower().startswith("readme") for n in names)
     assert release.check_kaggle(out, pack) == []
     m = manifest_of(pack)
-    gz = {e["table"]: e for e in m["access_files"] if e["kind"] == "table_csv"}
-    assert access.sha256(out / "events.csv") == gz["events"]["csv_sha256"]
+    whole = m["access"]["csv_tables"]
+    assert access.sha256(out / "events.csv") == whole["events"]["csv_sha256"]
     meta = json.loads((out / "dataset-metadata.json").read_text())
     assert meta["resources"][0]["path"] == access.START_HERE
     assert "## Start here" in meta["description"]
@@ -299,30 +364,31 @@ def test_the_kaggle_folder_carries_the_layer_flat_and_unzipped(pack: Path, tmp_p
 
 def test_kaggle_leaves_out_a_plain_csv_over_the_limit(pack: Path, monkeypatch):
     m = manifest_of(pack)
-    sizes = sorted(e["csv_bytes"] for e in m["access_files"] if e["kind"] == "table_csv")
+    sizes = sorted(c["csv_bytes"] for c in m["access"]["csv_tables"].values())
     limit = sizes[len(sizes) // 2]
     monkeypatch.setattr(access, "CSV_MAX_BYTES", limit)
-    small = {
-        e["table"]
-        for e in m["access_files"]
-        if e["kind"] == "table_csv" and e["csv_bytes"] <= limit
-    }
+    small = {t for t, c in m["access"]["csv_tables"].items() if c["csv_bytes"] <= limit}
     on_kaggle = {n[: -len(".csv")] for n, e in access.kaggle_files(m) if e["kind"] == "table_csv"}
-    assert on_kaggle == small and small != set(release.SPECS)
+    assert on_kaggle == small and small != set(m["access"]["csv_tables"])
     text = access.start_here_section(m, kaggle=True)
     assert "Parquet only (over 500 MB as a CSV file)" in text
     assert "Their gzipped CSV files are on Hugging Face" in text
 
 
-def test_the_join_lines_name_files_the_pack_holds(pack: Path):
-    for line in access.r_lines().splitlines()[:2]:
-        rel = line.split('"')[1]
-        assert (pack / rel).exists()
-    for line in access.python_lines().splitlines()[1:]:
-        rel = line.split('"')[1]
-        assert (pack / rel).is_dir()
-    events = pq.read_table(pack / "events").num_rows
-    assert events == 2
+def test_the_join_lines_find_every_year_by_a_wildcard(tmp_path: Path):
+    t = make_tables(tmp_path)
+    add_older_year(t)
+    pack = build(tmp_path)
+    r = access.r_lines()
+    assert 'Sys.glob(sprintf("csv/%s/%s-*.csv.gz", t, t))' in r
+    py = access.python_lines()
+    assert 'glob.glob(f"csv/{t}/{t}-*.csv.gz")' in py
+    for table in ("events", "attention_summary"):
+        found = sorted(p.name for p in pack.glob(f"csv/{table}/{table}-*.csv.gz"))
+        assert found == [f"{table}-2025.csv.gz", f"{table}-2026.csv.gz"]
+    # the Kaggle lines read one flat file per table
+    assert "/kaggle/input/newsattention/events.csv" in access.r_lines(kaggle=True)
+    assert pq.read_table(pack / "events").num_rows == 3
 
 
 def test_the_command_line_builds_the_layer_and_prints_it(tmp_path: Path, capsys):
@@ -333,7 +399,8 @@ def test_the_command_line_builds_the_layer_and_prints_it(tmp_path: Path, capsys)
     args += ["--out", str(tmp_path / "p"), "--store", str(store), "--log", str(log)]
     assert cli.main(args) == 0
     out = capsys.readouterr().out
-    assert f"layer {access.START_HERE}" in out and "layer csv/events.csv.gz" in out
+    assert f"layer {access.START_HERE}" in out and "layer csv/events/events-2026.csv.gz" in out
+    assert "carried over from no previous pack: 0 of 9 Parquet files" in out
 
 
 def test_cells_and_types():
@@ -379,3 +446,112 @@ def test_the_workbook_refuses_what_excel_cannot_hold(tmp_path: Path):
     with pytest.raises(workbook.WorkbookError, match="no sheet named"):
         workbook.read_sheet(path, "T")
     assert workbook.column_name(0) == "A" and workbook.column_name(27) == "AB"
+
+
+def test_the_tables_of_events_come_as_one_csv_file_per_year(tmp_path: Path):
+    t = make_tables(tmp_path)
+    add_older_year(t)
+    # rows written out of order come out sorted (event, then link order)
+    ep = pq.read_table(t / "event_pages" / "2026-10.parquet")
+    pq.write_table(ep.take([2, 1, 0]), t / "event_pages" / "2026-10.parquet")
+    pack = build(tmp_path)
+    m = manifest_of(pack)
+    assert release.check_pack(pack) == []
+    for name in access.YEARLY:
+        e25, e26 = (
+            next(e for e in m["access_files"] if e["path"] == f"csv/{name}/{name}-{y}.csv.gz")
+            for y in (2025, 2026)
+        )
+        assert e25["year"] == 2025 and e26["year"] == 2026 and e25["rows"] == 1
+        assert m["access"]["csv_tables"][name]["files"] == 2
+    order = [
+        (r["event_id"], r["link_order"])
+        for r in rows_of(pack / "csv/event_pages/event_pages-2026.csv.gz")
+    ]
+    assert order == [(E1, "1"), (E1, "2"), (E2, "1")]
+    # Kaggle: one plain file per table, the years joined with the header once
+    out = tmp_path / "kaggle"
+    release.build_kaggle(pack, out)
+    assert release.check_kaggle(out, pack) == []
+    lines = (out / "events.csv").read_text().splitlines()
+    assert lines[0].startswith('"event_id"') and sum(x.startswith('"event_id"') for x in lines) == 1
+    assert [r["event_id"] for r in rows_of(out / "events.csv")] == [E0, E1, E2]
+    # a yearly file holding another year's rows is caught
+    m2 = manifest_of(pack)
+    for f in m2["files"]:
+        f["path"] = f["path"].replace("events/2025-12", "events/2026-12")
+    (pack / "events" / "2025-12.parquet").rename(pack / "events" / "2026-12.parquet")
+    m2["access_files"] = [
+        e for e in m2["access_files"] if e["path"] != "csv/events/events-2025.csv.gz"
+    ]
+    (pack / "manifest.json").write_text(json.dumps(m2))
+    assert any(
+        "holds rows of the years [2025]" in p
+        for p in access.problems(pack, m2, release.table_specs())
+    )
+
+
+def test_a_csv_file_with_the_same_content_is_carried_over_byte_for_byte(tmp_path: Path):
+    first = build(tmp_path, version="0.2.0", name="first")
+    # Recompress a file at another level, as another zlib might: same content, other bytes.
+    rel = "csv/attention/attention-2026.csv.gz"
+    plain = gzip.decompress((first / rel).read_bytes())
+    (first / rel).write_bytes(gzip.compress(plain, compresslevel=1, mtime=0))
+    m = manifest_of(first)
+    for e in m["access_files"]:
+        if e["path"] == rel:
+            e["bytes"], e["sha256"] = (first / rel).stat().st_size, access.sha256(first / rel)
+    (first / "manifest.json").write_text(json.dumps(m))
+    t = tmp_path / "tables"
+    second = tmp_path / "second"
+    release.build_pack(t, second, "0.2.1", built_at=BUILT, previous=first)
+    assert (second / rel).read_bytes() == (first / rel).read_bytes()
+    m2 = manifest_of(second)
+    by = {e["path"]: e for e in m2["access_files"]}
+    assert by[rel]["changed_in"] == "0.2.0" and by[access.START_HERE]["changed_in"] == "0.2.0"
+    assert by[access.CODEBOOK]["changed_in"] == "0.2.0"
+    assert by[access.START_HERE_XLSX]["changed_in"] == "0.2.1"  # it states the version
+    assert release.check_pack(second) == []
+
+
+def test_a_pack_of_0_2_0_with_one_csv_file_per_table_still_checks(pack: Path, tmp_path: Path):
+    """0.2.0's layout: csv/<table>.csv.gz for every table, the views left out by size."""
+    m = manifest_of(pack)
+    for e in m["access_files"]:
+        if e["kind"] == "table_csv":
+            (pack / e["path"]).unlink()
+    layer = [e for e in m["access_files"] if e["kind"] != "table_csv"]
+    for name, schema, lic in release.table_specs():
+        if name in access.PARQUET_ONLY:
+            continue
+        target = pack / "csv" / f"{name}.csv.gz"
+        paths = [pack / f["path"] for f in m["files"] if f["table"] == name]
+        info = access.write_csv(
+            target, access.text_schema(schema), access.table_batches(paths, name)
+        )
+        layer.append(
+            {
+                "path": f"csv/{name}.csv.gz", "kind": "table_csv", "rows": info["rows"],
+                "bytes": info["bytes"], "sha256": info["sha256"], "license": lic,
+                "table": name, "csv_bytes": info["csv_bytes"], "csv_sha256": info["csv_sha256"],
+            }
+        )  # fmt: skip
+    m["access_files"] = layer
+    big = {"rows": 3, "rows_written": 2, "bytes_written": access.CSV_MAX_BYTES + 1}
+    m["access"] = {
+        k: v
+        for k, v in m["access"].items()
+        if k not in ("csv_layout", "csv_tables", "csv_parquet_only")
+    } | {"csv_left_out": {"views_api": big, "views_dp": big}}
+    for f in m["files"]:
+        f.pop("rows_sha256"), f.pop("changed_in")
+    (pack / "manifest.json").write_text(json.dumps(m))
+    assert access.expected_paths(m)[3] == "csv/events.csv.gz"
+    assert release.check_pack(pack) == []
+    names = [n for n, _ in access.kaggle_files(m)]
+    assert "events.csv" in names and "views_api.csv" not in names
+    assert "Every table also comes as one gzipped CSV file" in access.start_here_section(m)
+    # a claim of the limit without the bytes to show it is refused
+    m["access"]["csv_left_out"]["views_api"]["bytes_written"] = 10
+    (pack / "manifest.json").write_text(json.dumps(m))
+    assert any("without passing the limit" in p for p in release.check_pack(pack))
