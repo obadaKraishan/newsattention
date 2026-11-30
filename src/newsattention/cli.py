@@ -16,6 +16,8 @@ DEFAULT_LOG = Path("data/usage_log.csv")
 #: Seconds between the starts of two requests: about 170 a minute, under the rate at which the
 #: Analytics API began answering HTTP 429 (about 200 a minute, 2026-11-13).
 MIN_INTERVAL = 0.35
+#: The folder that holds a table folder's superseded builds; `validate` skips it.
+SUPERSEDED = "superseded"
 
 
 def _client(log: Path, since: str | None, max_bytes: int, command: str) -> WikimediaClient:
@@ -34,7 +36,12 @@ def cmd_validate(args: argparse.Namespace) -> int:
     files: list[Path] = []
     for name in args.files:
         path = Path(name)
-        files.extend(sorted(path.rglob("*.parquet")) if path.is_dir() else [path])
+        if path.is_dir():
+            # A folder's superseded builds (old schemas, kept aside) are not validated.
+            found = sorted(path.rglob("*.parquet"))
+            files.extend(p for p in found if SUPERSEDED not in p.relative_to(path).parts)
+        else:
+            files.append(path)
     for path in files:
         try:
             report = validate_file(Path(path), args.table, args.sample)
