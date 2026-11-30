@@ -206,11 +206,12 @@ def build_parser() -> argparse.ArgumentParser:
     siz.add_argument("--out", type=Path)
     siz.set_defaults(func=cmd_sizes)
 
-    from newsattention import commands, paperfacts, release
+    from newsattention import commands, paperfacts, release, weekly
 
     commands.register(sub)
     release.register(sub)
     paperfacts.register(sub)
+    weekly.register(sub)
     return parser
 
 
