@@ -152,7 +152,7 @@ def test_citation_cff_and_zenodo_follow_the_citation_and_the_version():
 def test_the_readme_and_citation_cff_give_both_dois():
     readme = (ROOT / "README.md").read_text()
     cff = (ROOT / "CITATION.cff").read_text()
-    for doi in (citation.ZENODO_ALL_VERSIONS, citation.ZENODO_RELEASES["0.1.0"]):
+    for doi in (citation.ZENODO_ALL_VERSIONS, *citation.ZENODO_RELEASES.values()):
         assert f"https://doi.org/{doi}" in readme
         assert f"value: {doi}" in cff
     assert f"doi: {citation.ZENODO_ALL_VERSIONS}" in cff

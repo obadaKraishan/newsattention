@@ -29,6 +29,9 @@ identifiers:
     value: 10.5281/zenodo.24487868
     description: "The software and documents on Zenodo, all versions"
   - type: doi
+    value: 10.5281/zenodo.24691490
+    description: "The software and documents on Zenodo, version 0.2.0"
+  - type: doi
     value: 10.5281/zenodo.24487869
     description: "The software and documents on Zenodo, version 0.1.0"
 repository-code: "https://github.com/obadaKraishan/newsattention"
