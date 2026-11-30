@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `newsattention review-recheck-score`: how often two passes of the same reader agree on the
+  recheck copy, matched with the first sheets by event id through the sample design and the
+  recheck key. For each question it gives the agreement with a Wilson 95% interval,
+  Krippendorff's alpha (nominal) with a bootstrap 95% interval over events, the same two for
+  "a page" against "none", and the sample-weighted agreement beside them; and the days between
+  the two passes from the workbooks' saved times. It reads only the answer cells and whether a
+  note exists, writes aggregates only, and refuses to score a second time.
+- `newsattention.reliability`: Krippendorff's alpha for nominal values, the Wilson interval and
+  a seeded percentile bootstrap, with the standard library only (checked against Krippendorff's
+  published examples, 0.095 and 0.743).
+
 ### Changed
 - The card's "How to cite" gives, after the citation and the BibTeX entry, the release date and
   the Zenodo DOIs of the code and documents (no data table); the card gives the Kaggle mirror's
