@@ -17,8 +17,36 @@ All notable changes to this project are documented here. The format follows
 - `newsattention.reliability`: Krippendorff's alpha for nominal values, the Wilson interval and
   a seeded percentile bootstrap, with the standard library only (checked against Krippendorff's
   published examples, 0.095 and 0.743).
+- The easy-access layer, in every release from 0.2.0 (`newsattention.access`): beside the Parquet
+  files, which stay the full release and the only files the card's configurations read,
+  - `00_start_here_events.csv`: one row per event, the `events` columns, the address of the
+    revision read, and per-event summaries taken from existing measures only (links, linked
+    items and English links; the highest day-0 and day-1 lift over the English links with that
+    link's order, peak day and half-life; the most countries on day 0 and languages with a lift
+    of 2); CC BY-SA 4.0 as a whole;
+  - `00_start_here_events.xlsx`: the same rows, with a Read me sheet and a Fields sheet;
+  - `codebook.csv`: every column of every table and of the start-here file, with its type,
+    meaning, allowed values and license;
+  - `csv/<table>.csv.gz`: each table as one gzipped CSV, unless it passes 500 MB (that table
+    stays Parquet only, and the card says where the views around each event are as CSV).
+  The manifest lists them (`access_files`); `release check` fails when one is missing and
+  regenerates each from the Parquet files to compare it by SHA-256; the card and the Kaggle
+  description open with "Start here" (which file for which need, how to open each in Excel,
+  SPSS, Stata, R and Python, and three lines each of R and Python that join `events` with
+  `attention_summary`); the Kaggle folder carries the start-here files, the codebook and a
+  plain CSV of each table up to 500 MB.
+- `newsattention.workbook`: data workbooks (.xlsx) with the standard library, within Excel's
+  limits, the same bytes for the same rows.
+- `newsattention paper-facts`: the data paper's figures computed from a built release (coverage
+  and tables, events by month and by heading and year, links per event, language editions per
+  event, attention on English event pages, countries); the late edits and a catch-up's cost
+  only from the logs given, marked as not in the release.
 
 ### Changed
+- Version 0.2.0.dev0. The README, `CITATION.cff` and `.zenodo.json` cite the latest released
+  version; a development version is not citable.
+- Every card names the Zenodo DOI of the code and documents for all versions; the release date
+  and the version's own DOI are added once they are known.
 - The card's "How to cite" gives, after the citation and the BibTeX entry, the release date and
   the Zenodo DOIs of the code and documents (no data table); the card gives the Kaggle mirror's
   address; "Corrections and removals" says that the issue forms need a free GitHub account and

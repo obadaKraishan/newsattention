@@ -27,6 +27,7 @@ revision id; the page's history (`https://en.wikipedia.org/w/index.php?action=hi
 followed by the page name) lists the authors. The portal itself is at
 https://en.wikipedia.org/wiki/Portal:Current_events.
 
+{{access_licenses}}
 ## Joining the tables
 
 - Using the CC0 tables alone carries no conditions.

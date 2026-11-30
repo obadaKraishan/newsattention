@@ -48,9 +48,13 @@ def test_how_to_cite_opens_with_the_citation_then_bibtex_the_archive_and_the_cre
     assert "https://doi.org/10.5281/zenodo.24487868 (all versions)" in third
     assert "https://doi.org/10.5281/zenodo.24487869" in third
     assert fourth == citation.WIKIPEDIA_CREDIT
-    # A version not yet released has no archive sentence.
-    assert citation.archive_sentence("0.2.0") is None
-    assert len(citation.how_to_cite("0.2.0").split("\n\n")) == 3
+    # A version built before its release names the all-versions DOI, with no date and no DOI
+    # of its own.
+    later = citation.archive_sentence("9.9.9")
+    assert later.startswith("The code and documents that build the dataset (no data table)")
+    assert "https://doi.org/10.5281/zenodo.24487868 (all versions)." in later
+    assert "published on" not in later and "release 9.9.9" not in later
+    assert len(citation.how_to_cite("9.9.9").split("\n\n")) == 4
     text = "# X\n\n## How to cite\n\n" + body + "\n\n## Next\n"
     assert citation.opens_with_citation(text, "0.1.0")
     assert not citation.opens_with_citation(text, "0.1.1")
@@ -113,21 +117,25 @@ ROOT = Path(__file__).parent.parent
 
 
 def test_the_readme_cites_the_data_set_word_for_word():
-    from newsattention import __version__
+    # The README cites the latest released version (a development version is not citable).
+    from newsattention.access import version_tuple
 
+    latest = max(citation.RELEASE_DATES, key=version_tuple)
     readme = (ROOT / "README.md").read_text()
     section = readme[readme.index("## How to cite") :]
     quoted = " ".join(
         line.removeprefix("> ").strip() for line in section.splitlines() if line.startswith(">")
     )
-    assert quoted == citation.apa(__version__)
+    assert quoted == citation.apa(latest)
 
 
 def test_citation_cff_and_zenodo_follow_the_citation_and_the_version():
     import re
 
-    from newsattention import __version__
+    from newsattention.access import version_tuple
 
+    # They carry the latest released version (the package may be a development version).
+    __version__ = max(citation.RELEASE_DATES, key=version_tuple)
     cff = (ROOT / "CITATION.cff").read_text()
     preferred = cff[cff.index("preferred-citation:") :]
     assert f'title: "{citation.TITLE}"' in preferred

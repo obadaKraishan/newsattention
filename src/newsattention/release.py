@@ -41,7 +41,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from newsattention import __version__, citation, hfpage, tables
+from newsattention import __version__, access, citation, hfpage, tables
 from newsattention.schema import DP_MIN_RELEASED, EVENT_ID_RE, QID_RE, RELEASE_LEFT_OUT
 
 CC0 = "CC0-1.0"
@@ -182,6 +182,11 @@ def release_schema(spec: TableSpec) -> pa.Schema:
     """The table's released columns: its source schema without the columns left out."""
     drop = set(LEFT_OUT.get(spec.name, ()))
     return pa.schema([f for f in spec.schema if f.name not in drop])
+
+
+def table_specs() -> list[tuple[str, pa.Schema, str]]:
+    """Each released table's name, released columns and license (for the easy-access layer)."""
+    return [(spec.name, release_schema(spec), spec.license) for spec in TABLES]
 
 
 def size_category(rows: int) -> str:
@@ -420,6 +425,10 @@ def build_pack(
                 }
             )
     facts = pack_facts(out_dir, files)
+    access_files: list[dict[str, Any]] = []
+    access_facts: dict[str, Any] = {}
+    if access.has_layer(version):
+        access_files, access_facts = access.build(out_dir, version, files, table_specs())
     manifest = {
         "name": "newsattention",
         "dataset": DATASET,
@@ -460,6 +469,9 @@ def build_pack(
         "bytes": sum(f["bytes"] for f in files),
         "files": files,
     }
+    if access_files:
+        manifest["access"] = access_facts
+        manifest["access_files"] = access_files
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     (out_dir / "LICENSES.md").write_text(licenses_text(manifest))
     (out_dir / "README.md").write_text(card(manifest))
@@ -629,6 +641,8 @@ def card_values(manifest: Mapping[str, Any]) -> dict[str, Any]:
         "removal_entries": manifest["removals"]["entries"],
         "how_to_cite": citation.how_to_cite(manifest["version"]),
         "kaggle_url": f"https://www.kaggle.com/datasets/{KAGGLE_ID}",
+        "start_here": access.start_here_section(manifest),
+        "access_licenses": access.licenses_section(manifest),
     }
 
 
@@ -661,7 +675,8 @@ def rewrite_card(pack_dir: Path | str, kaggle_dir: Path | str | None = None) -> 
         k = Path(kaggle_dir)
         meta_path = k / "dataset-metadata.json"
         km = json.loads((k / "manifest.json").read_text())
-        meta_path.write_text(json.dumps(kaggle_metadata(manifest, km["files"]), indent=2) + "\n")
+        meta = kaggle_metadata(manifest, km["files"], km.get("access_files"))
+        meta_path.write_text(json.dumps(meta, indent=2) + "\n")
         written.append(str(meta_path))
     return written
 
@@ -695,6 +710,9 @@ def card_metadata_problems(text: str) -> list[str]:
     for spec in TABLES:
         if f"path: {spec.name}/*.parquet" not in meta:
             problems.append(f"README.md: the configuration {spec.name} does not read its files")
+    for path in re.findall(r"^\s*path: (\S+)$", meta, re.M):
+        if not path.endswith(".parquet"):
+            problems.append(f"README.md: a configuration reads {path}; they read Parquet only")
     return problems
 
 
@@ -707,17 +725,18 @@ def check_pack(pack_dir: Path | str, removals: Path | str | None = None) -> list
         return [f"{pack}: no manifest.json; build the pack with `newsattention release build`."]
     manifest = json.loads(mpath.read_text())
     listed = {f["path"]: f for f in manifest.get("files", [])}
+    layer = {e["path"]: e for e in manifest.get("access_files") or []}
 
     # Files: every file listed, nothing else, and each as the manifest says.
     on_disk = sorted(p.relative_to(pack).as_posix() for p in pack.rglob("*") if p.is_file())
     for rel in on_disk:
-        if rel not in listed and rel not in PACK_FILES:
+        if rel not in listed and rel not in layer and rel not in PACK_FILES:
             problems.append(f"{rel}: not in the manifest; a pack holds only listed files.")
     for name in PACK_FILES:
         if not (pack / name).exists():
             problems.append(f"{name}: missing from the pack.")
     differs: set[str] = set()
-    for rel, entry in listed.items():
+    for rel, entry in [*listed.items(), *layer.items()]:
         path = pack / rel
         if not path.exists():
             problems.append(f"{rel}: listed in the manifest but missing.")
@@ -776,6 +795,10 @@ def check_pack(pack_dir: Path | str, removals: Path | str | None = None) -> list
         if not any(f["table"] == spec.name for f in listed.values()):
             problems.append(f"manifest.json: no file of the table {spec.name}.")
 
+    # The easy-access layer (from 0.2.0): every file there, each saying what its table says.
+    if not differs:
+        problems += access.problems(pack, manifest, table_specs())
+
     # The card and LICENSES.md.
     for name in ("README.md", "LICENSES.md"):
         path = pack / name
@@ -787,6 +810,8 @@ def check_pack(pack_dir: Path | str, removals: Path | str | None = None) -> list
     if (pack / "README.md").exists():
         card_text = (pack / "README.md").read_text(encoding="utf-8")
         problems += card_metadata_problems(card_text)
+        if access.has_layer(manifest.get("version", "0")) and "\n## Start here\n" not in card_text:
+            problems.append("README.md: no 'Start here' section; rebuild the card.")
         if not citation.opens_with_citation(card_text, manifest.get("version", "")):
             problems.append(
                 "README.md: the section 'How to cite' does not open with the data set's citation "
@@ -906,22 +931,50 @@ def kaggle_files_markdown(files: list[dict[str, Any]]) -> str:
 
 
 def kaggle_description(manifest: Mapping[str, Any], files: list[dict[str, Any]]) -> str:
-    values = card_values(manifest) | {"tables_table": kaggle_files_markdown(files)}
+    values = card_values(manifest) | {
+        "tables_table": kaggle_files_markdown(files),
+        "start_here": access.start_here_section(manifest, kaggle=True),
+    }
     return fill(_template("kaggle_description.md"), values)
 
 
-def kaggle_metadata(manifest: Mapping[str, Any], files: list[dict[str, Any]]) -> dict[str, Any]:
+def _layer_description(e: Mapping[str, Any]) -> str:
+    if e["kind"] == "start_here":
+        return (
+            "Start here: every event, one row each, with per-event summaries of its links and "
+            "of the attention they got (CC BY-SA 4.0: it holds the event text)."
+        )
+    if e["kind"] == "start_here_xlsx":
+        return "The same rows in Excel, with a Read me sheet and a Fields sheet (CC BY-SA 4.0)."
+    if e["kind"] == "codebook":
+        return "Every column of every table: its type, meaning, allowed values and license."
+    return f"The table {e['table']} as CSV: one row per {SPECS[e['table']].row}."
+
+
+def kaggle_metadata(
+    manifest: Mapping[str, Any],
+    files: list[dict[str, Any]],
+    layer: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """The Kaggle page as the folder holds it (``isPrivate`` true: ``create`` makes it private)."""
-    resources_ = [
-        {"path": f["path"], "description": f"One row per {SPECS[f['table']].row}."} for f in files
-    ] + [
-        {"path": "LICENSES.md", "description": "Which license applies to which table and column."},
-        {
-            "path": "manifest.json",
-            "description": "Every file with its rows, size and SHA-256, and when each source "
-            "was read.",
-        },
-    ]
+    resources_ = (
+        [{"path": e["path"], "description": _layer_description(e)} for e in layer or []]
+        + [
+            {"path": f["path"], "description": f"One row per {SPECS[f['table']].row}."}
+            for f in files
+        ]
+        + [
+            {
+                "path": "LICENSES.md",
+                "description": "Which license applies to which table and column.",
+            },
+            {
+                "path": "manifest.json",
+                "description": "Every file with its rows, size and SHA-256, and when each source "
+                "was read.",
+            },
+        ]
+    )
     return {
         "title": KAGGLE_TITLE,
         "id": KAGGLE_ID,
@@ -1020,16 +1073,19 @@ def build_kaggle(pack_dir: Path | str, out_dir: Path | str) -> dict[str, Any]:
             }
         )
     shutil.copyfile(pack / "LICENSES.md", out / "LICENSES.md")
+    layer = access.build_kaggle(pack, out, manifest) if manifest.get("access_files") else []
     kaggle_manifest = {
-        **{k: v for k, v in manifest.items() if k != "files"},
+        **{k: v for k, v in manifest.items() if k not in ("files", "access_files")},
         "mirror_of": {"dataset": DATASET, "manifest_sha256": sha256(pack / "manifest.json")},
         "files": files,
         "bytes": sum(f["bytes"] for f in files),
     }
+    if layer:
+        kaggle_manifest["access_files"] = layer
     (out / "manifest.json").write_text(json.dumps(kaggle_manifest, indent=2) + "\n")
     cover.write_png(out / KAGGLE_COVER)
     (out / "dataset-metadata.json").write_text(
-        json.dumps(kaggle_metadata(manifest, files), indent=2) + "\n"
+        json.dumps(kaggle_metadata(manifest, files, layer), indent=2) + "\n"
     )
     return kaggle_manifest
 
@@ -1083,12 +1139,16 @@ def check_kaggle(kaggle_dir: Path | str, pack_dir: Path | str) -> list[str]:
     pm = json.loads((pack / "manifest.json").read_text())
     if km.get("mirror_of", {}).get("manifest_sha256") != sha256(pack / "manifest.json"):
         out.append("Kaggle folder: built from another pack (the manifest's hash differs).")
-    allowed = {f["path"] for f in km["files"]} | {
-        "LICENSES.md",
-        "manifest.json",
-        "dataset-metadata.json",
-        KAGGLE_COVER,
-    }
+    allowed = (
+        {f["path"] for f in km["files"]}
+        | {
+            "LICENSES.md",
+            "manifest.json",
+            "dataset-metadata.json",
+            KAGGLE_COVER,
+        }
+        | {e["path"] for e in km.get("access_files") or []}
+    )
     for p in sorted(k.iterdir()):
         if p.name not in allowed:
             out.append(f"Kaggle folder: {p.name} is not in its manifest.")
@@ -1110,7 +1170,11 @@ def check_kaggle(kaggle_dir: Path | str, pack_dir: Path | str) -> list[str]:
         out.append("Kaggle folder: not every table is in it.")
     if (k / "LICENSES.md").read_bytes() != (pack / "LICENSES.md").read_bytes():
         out.append("Kaggle folder: LICENSES.md differs from the pack's.")
-    out += kaggle_metadata_problems(json.loads(meta_path.read_text()), pm["version"])
+    out += access.kaggle_problems(k, km, pm)
+    meta = json.loads(meta_path.read_text())
+    out += kaggle_metadata_problems(meta, pm["version"])
+    if access.has_layer(pm["version"]) and "## Start here" not in meta.get("description", ""):
+        out.append("Kaggle description: no 'Start here' section; rebuild it.")
     cov = k / KAGGLE_COVER
     if not cov.exists():
         out.append("Kaggle folder: no cover image.")
@@ -1149,6 +1213,13 @@ def cmd_build(args: Any) -> int:
     )
     for name, t in manifest["tables"].items():
         print(f"  {name:<18} {t['files']:>3} files {t['rows']:>13,} rows {_mb(t['bytes']):>10}")
+    for e in manifest.get("access_files") or []:
+        print(f"  layer {e['path']:<36} {e['rows']:>13,} rows {_mb(e['bytes']):>10}")
+    for name, why in (manifest.get("access") or {}).get("csv_left_out", {}).items():
+        print(
+            f"  layer csv/{name}.csv.gz: over the limit after {why['rows_written']:,} "
+            f"of {why['rows']:,} rows; Parquet only"
+        )
     problems = check_pack(args.out, args.removals)
     for p in problems:
         print("PROBLEM:", p)
