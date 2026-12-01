@@ -211,8 +211,9 @@ earlier views. A file whose rows did not change is kept byte for byte from the v
 (`changed_in`), and each Parquet file names that version in its metadata.
 
 Minor versions are tagged (`v0.1.0`, `v0.2.0`). The weekly versions (0.2.1, 0.2.2 and on) are
-not: each is the commit titled "NewsAttention 0.2.N" in the dataset's history (Files and
-versions, then History), and its `manifest.json` names it. To load a tagged version, give the
+not: each is a commit in the dataset's history (Files and versions, then History) titled with
+its version and pull request, such as "NewsAttention 0.2.1 (#2)", and its `manifest.json` names
+it. To load a tagged version, give the
 tag: `load_dataset("{{dataset}}", "events", revision="v0.2.0", split="train")`. To pin a weekly
 version, give its commit the same way: `revision="<commit>"`, the full commit id from the
 history.
