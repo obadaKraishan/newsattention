@@ -132,15 +132,33 @@ of 353 (1,043 MB).
   published when version 0.2.1 was built, and is asked for again, for 14 days, by the next
   versions). Events before 2023-02-27 have too few baseline days with a file for a country
   status (`insufficient_files`).
-- **Version 0.2.1's last day of views is wrong for 660 series.** It was built before the
-  Analytics API had published 2026-11-30's counts. The calls of that run asked up to
-  2026-11-30, the API answered up to 2026-11-29, and the build counted 2026-11-30 as fetched
-  with no views. So in 0.2.1, 660 of the 113,253 series (300 English, 360 in other languages)
-  give 2026-11-30 as their `last_day`, and the 2,403 `attention` rows dated 2026-11-30 (386
-  events) show 0 views where the count was not yet known; the `attention_summary` rows of those
-  2,403 event-series pairs end with that zero day. Every other series stops at 2026-11-29, so
-  no `views_api` row is wrong. From the next version the update records such calls, treats
-  those days as not fetched and asks for them again (see [automation](automation.md)).
+- **Version 0.2.1 reads 2026-11-30 as a day with no views for 660 series, and its measures
+  with it.** It was built before the Analytics API had published 2026-11-30's counts. The
+  calls of that run asked up to 2026-11-30, the API answered up to 2026-11-29, and the build
+  counted 2026-11-30 as fetched with no views. Every other series stops at 2026-11-29, and no
+  `views_api` row is wrong. What it changes in 0.2.1, all within 386 events:
+  - `series`: 660 of the 113,253 series (300 English, 360 in other languages) give 2026-11-30
+    as their `last_day`.
+  - `attention`: the 2,403 rows dated 2026-11-30 show 0 views where the count was not yet known.
+  - `attention_summary`: the 2,403 rows of the same event-series pairs (1,078 English, 1,325 in
+    other languages) count that day in `observed_days`. In 1,449 of them (715 English, 734 in
+    other languages; 339 events) the half-life ends on that zero day: `half_life_days` has a
+    value and `half_life_censored` is false, where the half-life was not yet observed. `excess_7`
+    of 169 rows (events of 2026-11-23) and `excess_28` of 135 rows (events of 2026-11-02) count
+    the day as 0 views. For the events of 2026-11-30, 51 rows give `views_day0`, `peak_day` and
+    `peak_views` as 0, and 46 of them `lift_day0` as 0; for the events of 2026-11-29, 100 rows
+    give `lift_day1` as 0. Their `baseline`, `countries_day0` and `languages_lift2` are right.
+  - The start-here files (`00_start_here_events.csv` and `.xlsx`): 62 of the 22,152 events.
+    54 give a half-life that ends on the zero day (`max_lift_day0_half_life_days` 48 events,
+    `max_lift_day1_half_life_days` 40); 8 events of 2026-11-30 give `max_lift_day0` as 0 and 11
+    events of 2026-11-29 give `max_lift_day1` as 0, each with its link order and peak day.
+    Their other columns are right.
+  - The gzipped CSV files of 2026 (`csv/attention/attention-2026.csv.gz` and
+    `csv/attention_summary/attention_summary-2026.csv.gz`) hold the same rows.
+
+  From the next version the update records such calls, treats those days as not fetched and
+  asks for them again (see [automation](automation.md)), so version 0.2.2 reads 2026-11-30
+  again for these series and rebuilds their measures.
 - **When an event's measures are complete.** English views are fetched again the day after
   an event and at 7 and 28 days, so its English measures are current from the next day. Other
   languages are fetched once more, at the event's day 27, so **other-language measures of an
