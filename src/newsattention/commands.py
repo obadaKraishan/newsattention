@@ -223,7 +223,13 @@ def cmd_old_titles(args: argparse.Namespace) -> int:
     path = store.root / "api" / "plan.jsonl"
     plan = backfill.read_jsonl(path)
     statuses = backfill.read_jsonl(store.root / "api" / "status.jsonl")
-    covered = backfill.coverage(plan, statuses, backfill.full_span_end(store), SPAN_START)
+    covered = backfill.coverage(
+        plan,
+        statuses,
+        backfill.full_span_end(store),
+        SPAN_START,
+        backfill.load_unpublished(store),
+    )
     entries, stats = backfill.plan_redirects(make_client(args), store, plan, covered)
     backfill.append_jsonl(path, entries)
     _print({**stats, "appended": len(entries), "plan": len(plan) + len(entries)})
@@ -717,7 +723,13 @@ def cmd_tables(args: argparse.Namespace) -> int:
     summary.update(tables.build_views_dp(store, out))
     plan = backfill.read_jsonl(store.root / "api" / "plan.jsonl")
     statuses = backfill.read_jsonl(store.root / "api" / "status.jsonl")
-    covered = backfill.coverage(plan, statuses, backfill.full_span_end(store), SPAN_START)
+    covered = backfill.coverage(
+        plan,
+        statuses,
+        backfill.full_span_end(store),
+        SPAN_START,
+        backfill.load_unpublished(store),
+    )
     bank = tables.SeriesBank(SPAN_START, args.end)
     bank.load(sorted((store.raw / "api").glob("chunk-*.parquet")), plan, covered)
     summary["page_series_dropped"] = bank.keep_pages(set(backfill.linked_without_item(store)))

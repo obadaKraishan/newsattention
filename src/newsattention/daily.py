@@ -25,6 +25,7 @@ Each step prints one summary line. Tables are rebuilt with ``newsattention table
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from datetime import date, timedelta
 from typing import Any
@@ -181,7 +182,13 @@ def run_daily(
     plan_path = store.root / "api" / "plan.jsonl"
     existing = backfill.read_jsonl(plan_path)
     statuses = backfill.read_jsonl(store.root / "api" / "status.jsonl")
-    covered = backfill.coverage(existing, statuses, backfill.full_span_end(store), span_start)
+    covered = backfill.coverage(
+        existing,
+        statuses,
+        backfill.full_span_end(store),
+        span_start,
+        backfill.load_unpublished(store),
+    )
     planned = {(e["qid"], e["project"]) for e in existing if e.get("kind") == "current"}
     new_items = sorted(q for q in after_items if (q, EN) not in planned)
     no_item = backfill.linked_without_item(store)
@@ -318,7 +325,12 @@ def run_daily(
             )
     backfill.append_jsonl(plan_path, entries)
     full = existing + entries
+    progress_path = store.root / "api" / "progress.json"
+    begun = json.loads(progress_path.read_text())["next"] if progress_path.exists() else 0
     api = backfill.api_backfill(client, store, full, span_start, day, say=lambda m: None)
+    ended = json.loads(progress_path.read_text())["next"] if progress_path.exists() else 0
+    # Calls made before the API published the day are recorded, so they are read again.
+    early = backfill.record_unpublished(store, begun, ended, day)
     follow = [e for e in entries if e.get("follow_up")]
     kinds = {
         "new_items_and_pages": len(entries) - len(follow),
@@ -334,6 +346,12 @@ def run_daily(
         f"follow-ups: {kinds['follow_ups_english']} English, {kinds['follow_ups_redirects']} "
         f"redirects, {kinds['follow_ups_other_languages']} other languages); "
         f"{api['calls']} made, {api['errors']} errors"
+        + (
+            f"; the API had published only up to {early['published_through']}, "
+            "so the later days are asked again"
+            if early
+            else ""
+        )
     )
-    out["api"] = {"planned": len(entries), **kinds, **api}
+    out["api"] = {"planned": len(entries), **kinds, **api, "unpublished": early}
     return out

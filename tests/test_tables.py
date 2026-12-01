@@ -298,6 +298,59 @@ def test_coverage_from_status_lines():
         backfill.coverage(plan, statuses, None, START)
 
 
+def test_coverage_caps_calls_made_before_the_api_published():
+    plan = [
+        {"qid": "Q1", "project": "en.wikipedia", "title": "A", "kind": "current"},
+        {"qid": "Q2", "project": "en.wikipedia", "title": "B", "kind": "current"},
+        {"qid": "Q3", "project": "de.wikipedia", "title": "C", "kind": "current"},
+    ]
+    statuses = [
+        {"plan_index": 0, "status": "ok", "days": 3, "first": "2025-01-01", "last": "2025-02-20"},
+        {"plan_index": 1, "status": "ok", "days": 3, "first": "2025-01-01", "last": "2025-02-20"},
+        {"plan_index": 2, "status": "ok", "days": 0, "first": "2025-02-20", "last": "2025-02-20"},
+    ]
+    early = [{"plan_from": 1, "plan_to": 3, "published_through": "2025-02-19"}]
+    got = backfill.coverage(plan, statuses, None, START, early)
+    assert got == {
+        ("Q1", "en.wikipedia"): (START, date(2025, 2, 20)),  # outside the record
+        ("Q2", "en.wikipedia"): (START, date(2025, 2, 19)),
+    }  # Q3 asked for no published day: not fetched at all
+    assert backfill.coverage(plan, statuses, None, START)[("Q2", "en.wikipedia")][1] == date(
+        2025, 2, 20
+    )
+
+
+def _chunk(store, first, rows):
+    folder = store.raw / "api"
+    folder.mkdir(parents=True, exist_ok=True)
+    cols = {name: [] for name in backfill.API_SCHEMA.names}
+    for j, d in rows:
+        for name, value in zip(cols, (j, "Q1", "en.wikipedia", "A", "current", d, 5), strict=True):
+            cols[name].append(value)
+    pq.write_table(
+        pa.table(cols, schema=backfill.API_SCHEMA), folder / f"chunk-{first:07d}.parquet"
+    )
+
+
+def test_record_unpublished_reads_only_the_calls_of_the_run(tmp_path):
+    store = Store(tmp_path / "store", tmp_path / "raw")
+    day = date(2025, 3, 19)
+    _chunk(store, 0, [(0, day), (1, day - timedelta(days=3))])  # call 0 is an earlier run's
+    _chunk(store, 2, [(2, day - timedelta(days=1)), (3, day - timedelta(days=2))])
+    (store.raw / "api" / "chunk-0000002.parquet.part").write_bytes(b"")  # never read
+    assert backfill.record_unpublished(store, 4, 4, day) is None  # no call made
+    rec = backfill.record_unpublished(store, 1, 4, day)
+    assert rec is not None
+    assert (rec["plan_from"], rec["plan_to"]) == (1, 4)
+    assert (rec["asked_through"], rec["published_through"]) == ("2025-03-19", "2025-03-18")
+    assert backfill.load_unpublished(store) == [rec]
+    assert backfill.record_unpublished(store, 0, 4, day) is None  # call 0 reached the day
+    # Calls that returned no row at all: the day before is taken as the last published.
+    none = backfill.record_unpublished(store, 4, 6, day)
+    assert none is not None and none["published_through"] == "2025-03-18"
+    assert len(backfill.load_unpublished(store)) == 2
+
+
 def test_review_sheets_command_writes_blind_sheets_and_a_separate_key(tmp_path, monkeypatch):
     from newsattention import cli, review
 

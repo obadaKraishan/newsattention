@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import requests
 
@@ -1225,11 +1226,67 @@ def write_full_span_end(store: Store, end: date) -> None:
     write_json(store.root / "api" / "meta.json", {"full_span_end": end.isoformat()})
 
 
+def unpublished_path(store: Store) -> Path:
+    return store.root / "api" / "unpublished.jsonl"
+
+
+def load_unpublished(store: Store) -> list[dict[str, Any]]:
+    """The records of calls that asked for days the Analytics API had not published yet."""
+    return read_jsonl(unpublished_path(store))
+
+
+def record_unpublished(
+    store: Store, plan_from: int, plan_to: int, day: date
+) -> dict[str, Any] | None:
+    """Record, with no request, that the calls ``plan_from`` to ``plan_to - 1`` came too early.
+
+    The API answers a range whose last days it has not published yet with the days it has, so
+    such a call looks like one with no views on the last days. When none of the calls' rows
+    reaches ``day``, the API had not published it: the record caps those calls' last fetched
+    day at the last day any of them returned (the day before ``day`` when none returned a row),
+    so :func:`coverage` treats the later days as not fetched and the follow-ups read them again.
+    Nothing is recorded when a row reaches ``day``. Status lines and chunks stay as written.
+    """
+    if plan_to <= plan_from:
+        return None
+    latest: date | None = None
+    folder = store.raw / "api"
+    # Each chunk holds the plan from its first index up to the next chunk's first index.
+    chunks = sorted(
+        (int(p.stem.split("-", 1)[1]), p)
+        for p in (folder.glob("chunk-*.parquet") if folder.exists() else [])
+        if p.stem.split("-", 1)[1].isdigit()
+    )
+    for k, (first, path) in enumerate(chunks):
+        upto = chunks[k + 1][0] if k + 1 < len(chunks) else None
+        if first >= plan_to or (upto is not None and upto <= plan_from):
+            continue
+        table = pq.read_table(path, columns=["plan_index", "date"])
+        idx = table.column("plan_index")
+        inside = pc.and_(pc.greater_equal(idx, plan_from), pc.less(idx, plan_to))
+        top = pc.max(table.column("date").filter(inside)).as_py()
+        if top is not None and (latest is None or top > latest):
+            latest = top
+    if latest is not None and latest >= day:
+        return None
+    through = latest if latest is not None else day - timedelta(days=1)
+    record = {
+        "plan_from": plan_from,
+        "plan_to": plan_to,
+        "asked_through": day.isoformat(),
+        "published_through": through.isoformat(),
+        "recorded_at": iso(utc_now()),
+    }
+    append_jsonl(unpublished_path(store), [record])
+    return record
+
+
 def coverage(
     plan: list[dict[str, Any]],
     statuses: Iterable[dict[str, Any]],
     full_end: date | None,
     start: date,
+    unpublished: Iterable[dict[str, Any]] = (),
 ) -> dict[tuple[str, str], tuple[date, date]]:
     """First and last day fetched for each series (:func:`series_id`) under its current title.
 
@@ -1237,7 +1294,13 @@ def coverage(
     views on those days, not unknown days. Old-title and redirect calls add views to a series
     but do not extend its days. Days between the first and the last are all fetched: follow-up
     calls start no later than the day before the series' last day (see :mod:`daily`).
+    ``unpublished`` (see :func:`record_unpublished`) caps the last day of the calls that asked
+    for days the API had not published yet; a call with no published day counts for nothing.
     """
+    caps = [
+        (int(u["plan_from"]), int(u["plan_to"]), date.fromisoformat(u["published_through"]))
+        for u in unpublished
+    ]
     last_status: dict[int, dict[str, Any]] = {}
     for row in statuses:
         last_status[int(row["plan_index"])] = row
@@ -1259,6 +1322,11 @@ def coverage(
                 )
             first = date.fromisoformat(item.get("span_start") or start.isoformat())
             last = date.fromisoformat(last_s) if last_s else full_end  # type: ignore[assignment]
+        capped = [through for lo, hi, through in caps if lo <= j < hi and last > through]
+        if capped:
+            last = min(capped)
+            if last < first:
+                continue
         key = (series_id(item["qid"], item.get("page_id")), item["project"])
         if key in out:
             a, b = out[key]
