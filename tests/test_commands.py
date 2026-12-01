@@ -112,3 +112,26 @@ def test_api_backfill_refuses_without_meta_on_an_old_store(make_client, monkeypa
 
     with pytest.raises(SystemExit, match="meta.json is missing"):
         run(make_client, monkeypatch, tmp_path, "api-backfill", "--end", "2025-03-19")
+
+
+def test_api_unpublished_records_a_past_run(tmp_path, capsys):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from newsattention import backfill
+    from newsattention.cli import main
+
+    store, raw = tmp_path / "store", tmp_path / "raw"
+    (raw / "api").mkdir(parents=True)
+    rows = {"plan_index": [0, 1], "qid": ["Q1", "Q2"], "project": ["en.wikipedia"] * 2}
+    rows |= {"title": ["A", "B"], "kind": ["current"] * 2, "views": [3, 4]}
+    rows["date"] = [date(2025, 3, 19), date(2025, 3, 18)]
+    pq.write_table(
+        pa.table(rows, schema=backfill.API_SCHEMA), raw / "api" / "chunk-0000000.parquet"
+    )
+    args = ["api-unpublished", "--store", str(store), "--raw", str(raw), "--day", "2025-03-19"]
+    assert main([*args, "--from", "1", "--to", "2"]) == 0
+    assert '"published_through": "2025-03-18"' in capsys.readouterr().out
+    assert main([*args, "--from", "0", "--to", "2"]) == 0
+    assert '"recorded": null' in capsys.readouterr().out
+    assert len(backfill.load_unpublished(backfill.Store(store, raw))) == 1
