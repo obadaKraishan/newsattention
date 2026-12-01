@@ -115,9 +115,10 @@ def summary(
             "portal_days_missing": portal.get("missing"),
         }
         out["rereads"] = {k: reread.get(k) for k in ("due", "changed", "added", "removed")}
-        out["api"] = {
-            k: (daily_out.get("api") or {}).get(k) for k in ("planned", "calls", "errors")
-        }
+        api = daily_out.get("api") or {}
+        out["api"] = {k: api.get(k) for k in ("planned", "calls", "errors")}
+        # The last day the Analytics API had published, when the run came before it (else None).
+        out["api"]["published_through"] = (api.get("unpublished") or {}).get("published_through")
     if compare is not None:
         out["files"] = {
             "new": len(compare["new"]),
@@ -145,6 +146,12 @@ def summary_lines(s: dict[str, Any]) -> list[str]:
             f"days: {d['portal_days_read']} portal days read from {d['from']} to {d['through']}; "
             f"re-reads: {r['due']} due, {r['changed']} changed"
         )
+        early = (s.get("api") or {}).get("published_through")
+        if early:
+            lines.append(
+                f"views: the Analytics API had published only up to {early}; "
+                "the later days are asked again by the next follow-ups"
+            )
     m = s["missing_country_files"]
     lines.append(
         f"country files missing: {len(m['asked_again'])} still asked for "

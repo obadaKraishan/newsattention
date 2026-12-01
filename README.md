@@ -7,18 +7,21 @@ about them on Wikipedia, by country and by language. It is built for communicati
 journalism researchers who need open, comparable data on public attention: how long attention
 to an event lasts, where it travels, and which events never get any.
 
-**Status: release 0.2.0 is published** (30 November 2026; the first release, 0.1.0, on 24
-November 2026):
-- the dataset on Hugging Face: <https://huggingface.co/datasets/obadakr/newsattention> (tag
-  `v0.2.0`; `v0.1.0` stays on the first release);
-- a mirror of the same tables on Kaggle:
+**Status: published and updated weekly.** Release 0.2.0 (30 November 2026; the first, 0.1.0,
+on 24 November 2026) is the latest tagged release; a new version follows each week as a pull
+request on the dataset (0.2.1 on 1 December 2026):
+- the dataset on Hugging Face: <https://huggingface.co/datasets/obadakr/newsattention> (tags
+  `v0.2.0` and `v0.1.0`; each weekly version is pinned by its commit);
+- a mirror of the same tables on Kaggle, updated monthly:
   <https://www.kaggle.com/datasets/obadakraishan/newsattention>.
 
-Version 0.2.0 holds 22,141 events from 2023-02-06 to 2026-11-29; daily views from 2023-01-09 to
+Version 0.2.1 holds 22,152 events from 2023-02-06 to 2026-11-30; daily views from 2023-01-09 to
 2026-11-29. Beside the Parquet tables it carries plain files for readers who do not use Parquet:
 a start-here CSV file and Excel workbook with one row per event, a codebook of every column, and
-a gzipped CSV file of each table up to 500 MB. The tables, their licenses and how each measure
-is made are on the dataset card and in the [release layout](docs/release-layout.md).
+gzipped CSV files of every table but the two daily view tables, one file per year. The tables,
+their licenses and how each measure is made are on the dataset card and in the
+[release layout](docs/release-layout.md); how the weekly update runs is in
+[automation](docs/automation.md).
 
 ## What it measures
 - **Events:** the dated news events that Wikipedia's volunteer editors list on the English
@@ -59,11 +62,12 @@ uv run pytest
 - [Data card](docs/data-card.md)
 - [Corrections and removals](docs/corrections.md)
 - [Prior art](docs/prior-art.md)
-- [Automation (design)](docs/automation.md)
+- [Automation](docs/automation.md)
 - [Ethics](docs/ethics.md)
 
 ## How to cite
-Cite the dataset with its version:
+Cite the dataset with the version you used; each version's card gives its own citation. For
+release 0.2.0:
 
 > Kraishan, O. (2026). *NewsAttention: Daily news events linked to how many people read about
 > them on Wikipedia* (Version 0.2.0) [Data set]. Hugging Face.

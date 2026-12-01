@@ -323,3 +323,54 @@ def test_daily_calls_english_by_title_for_an_article_with_no_item(make_client, t
     assert covered[("page:200", "en.wikipedia")] == (date(2025, 1, 1), DAY)
     again = daily.run_daily(client, store, TODAY, date(2025, 1, 1), say=lambda m: None)
     assert again["api"]["planned"] == 0
+
+
+def _views_up_to(published: bool):
+    """The fake server, with per-article views up to the asked end, or the day before it."""
+
+    def views(method, url, params, headers):
+        if url.startswith("https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/"):
+            s = url.rsplit("/", 1)[1][:8]  # the last day asked, YYYYMMDD
+            end = date(int(s[:4]), int(s[4:6]), int(s[6:8]))
+            last = end if published else end - timedelta(days=1)
+            return FakeResponse(200, {"items": [{"timestamp": f"{last:%Y%m%d}00", "views": 7}]})
+        return handler(method, url, params, headers)
+
+    return views
+
+
+def test_daily_records_days_the_api_had_not_published(make_client, tmp_path):
+    store = _store_with_q1(tmp_path, [OLD_DAY], OLD_DAY)
+    client, _ = make_client(_views_up_to(published=False))
+    lines: list[str] = []
+    out = daily.run_daily(client, store, TODAY, date(2025, 1, 1), say=lines.append)
+    early = out["api"]["unpublished"]
+    assert (early["plan_from"], early["plan_to"]) == (1, 4)  # the three calls of this run
+    assert (early["asked_through"], early["published_through"]) == ("2025-03-19", "2025-03-18")
+    assert "published only up to 2025-03-18" in lines[-1]
+    assert backfill.load_unpublished(store) == [early]
+    plan = backfill.read_jsonl(store.root / "api" / "plan.jsonl")
+    statuses = backfill.read_jsonl(store.root / "api" / "status.jsonl")
+    covered = backfill.coverage(
+        plan, statuses, None, date(2025, 1, 1), backfill.load_unpublished(store)
+    )
+    # The status lines still say March 19; the record caps the series at March 18.
+    assert {s["last"] for s in statuses[1:]} == {"2025-03-19"}
+    assert covered[("Q1", "en.wikipedia")][1] == date(2025, 3, 18)
+    assert covered[("Q2", "en.wikipedia")][1] == date(2025, 3, 18)
+    # Once the API has published the day, Q1's 7-day follow-up (due March 19) is asked again.
+    client, _ = make_client(_views_up_to(published=True))
+    again = daily.run_daily(client, store, TODAY, date(2025, 1, 1), say=lambda m: None)
+    assert again["api"]["unpublished"] is None
+    plan = backfill.read_jsonl(store.root / "api" / "plan.jsonl")[4:]
+    assert [(p["qid"], p["span_start"], p["span_end"]) for p in plan] == [
+        ("Q1", "2025-03-12", "2025-03-19")
+    ]
+    covered = backfill.coverage(
+        backfill.read_jsonl(store.root / "api" / "plan.jsonl"),
+        backfill.read_jsonl(store.root / "api" / "status.jsonl"),
+        None,
+        date(2025, 1, 1),
+        backfill.load_unpublished(store),
+    )
+    assert covered[("Q1", "en.wikipedia")][1] == DAY

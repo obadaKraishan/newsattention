@@ -217,13 +217,26 @@ def cmd_classes(args: argparse.Namespace) -> int:
     return 0 if out["stopped"] is None else 1
 
 
+def cmd_api_unpublished(args: argparse.Namespace) -> int:
+    """Record, with no request, the calls of a past run made before the API published a day."""
+    rec = backfill.record_unpublished(store_of(args), args.plan_from, args.plan_to, args.day)
+    _print(rec or {"recorded": None, "why": f"a row of those calls reaches {args.day}"})
+    return 0
+
+
 def cmd_old_titles(args: argparse.Namespace) -> int:
     """Plan the views that reach moved pages through their old titles after each move."""
     store = store_of(args)
     path = store.root / "api" / "plan.jsonl"
     plan = backfill.read_jsonl(path)
     statuses = backfill.read_jsonl(store.root / "api" / "status.jsonl")
-    covered = backfill.coverage(plan, statuses, backfill.full_span_end(store), SPAN_START)
+    covered = backfill.coverage(
+        plan,
+        statuses,
+        backfill.full_span_end(store),
+        SPAN_START,
+        backfill.load_unpublished(store),
+    )
     entries, stats = backfill.plan_redirects(make_client(args), store, plan, covered)
     backfill.append_jsonl(path, entries)
     _print({**stats, "appended": len(entries), "plan": len(plan) + len(entries)})
@@ -717,7 +730,13 @@ def cmd_tables(args: argparse.Namespace) -> int:
     summary.update(tables.build_views_dp(store, out))
     plan = backfill.read_jsonl(store.root / "api" / "plan.jsonl")
     statuses = backfill.read_jsonl(store.root / "api" / "status.jsonl")
-    covered = backfill.coverage(plan, statuses, backfill.full_span_end(store), SPAN_START)
+    covered = backfill.coverage(
+        plan,
+        statuses,
+        backfill.full_span_end(store),
+        SPAN_START,
+        backfill.load_unpublished(store),
+    )
     bank = tables.SeriesBank(SPAN_START, args.end)
     bank.load(sorted((store.raw / "api").glob("chunk-*.parquet")), plan, covered)
     summary["page_series_dropped"] = bank.keep_pages(set(backfill.linked_without_item(store)))
@@ -882,6 +901,20 @@ def register(sub: Any) -> None:
     p.add_argument("--reps", type=int, default=10_000, help="bootstrap resamples")
     p.add_argument("--seed", type=int, default=20261130)
     p.set_defaults(func=cmd_review_recheck_score)
+
+    p = sub.add_parser(
+        "api-unpublished",
+        help="record the calls of a past run made before the Analytics API published a day "
+        "(no request): they are asked again by the next follow-ups",
+    )
+    p.add_argument("--store", type=Path, default=DEFAULT_STORE)
+    p.add_argument("--raw", type=Path, default=DEFAULT_RAW)
+    p.add_argument("--from", dest="plan_from", type=int, required=True, help="first plan index")
+    p.add_argument(
+        "--to", dest="plan_to", type=int, required=True, help="plan index after the last"
+    )
+    p.add_argument("--day", type=date.fromisoformat, required=True, help="the last day asked for")
+    p.set_defaults(func=cmd_api_unpublished)
 
     p = sub.add_parser(
         "old-titles", parents=[common], help="plan views through the old titles of moved pages"

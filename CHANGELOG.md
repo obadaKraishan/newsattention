@@ -7,6 +7,37 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `newsattention api-unpublished --from I --to J --day D`: records, with no request, the calls of
+  a past run that were made before the Analytics API published day D, so that they are asked
+  again (see Fixed).
+
+### Changed
+- `docs/automation.md` describes the weekly update as built (the job, its checks, its steps,
+  where each version goes and what a week costs); `docs/data-card.md` describes version 0.2.1;
+  `docs/release-layout.md` gives the yearly CSV files and the weekly versions; the README gives
+  the weekly status. The card names a weekly version's commit as the dataset's history titles
+  it, such as "NewsAttention 0.2.1 (#2)".
+
+### Fixed
+- An update run before the Analytics API had published the day before counted that day as
+  fetched with no views, since the API answers a range with the days it has. The run now
+  records such calls (`api/unpublished.jsonl` in the store; the status lines and the raw
+  answers stay as written), the series end at the last day published, and the next follow-ups
+  ask for the later days again; the weekly summary says when it happened. Version 0.2.1 has the
+  error for 2026-11-30: 660 series and 2,403 `attention` rows of 386 events (see the data card).
+
+## [0.2.1] - 2026-12-01
+
+Version 0.2.1, the first weekly version, is published on Hugging Face by pull request #2
+(commit `b8b84b2f`; weekly versions are not tagged, and have no Zenodo or Kaggle version). It
+holds 22,152 events from 2023-02-06 to 2026-11-30 and their daily views from 2023-01-09 to
+2026-11-29 (222,931,922 rows in 325 Parquet files). Its gzipped CSV files are split by year
+(below), so 0.2.0's `csv/<table>.csv.gz` files are gone; 268 of 0.2.0's 325 Parquet files are
+carried over byte for byte. It was built by the code at commit `a96dbc7`, whose changes are
+listed here; the package itself keeps version 0.2.0, since a weekly version changes the data
+only. Its last day of views is wrong for 660 series (see Fixed under Unreleased).
+
+### Added
 - `release build --previous PACK`: a Parquet file whose rows are the same as in the previous
   version's pack (compared by a hash of the rows, never of the bytes) is carried over byte for
   byte and keeps naming the version that wrote it, so a new version replaces only the files
