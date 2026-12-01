@@ -107,6 +107,13 @@ def test_the_summary_in_counts_only(tmp_path: Path, capsys):
     # without the daily and compare files: the requests and the missing files only
     assert cli.main([a for a in args if a not in (str(d), str(c), "--daily", "--compare")]) == 0
     assert "days:" not in capsys.readouterr().out
+    # a run made before the Analytics API published its last day says so
+    early = json.loads(d.read_text())
+    early["api"]["unpublished"] = {"published_through": "2026-12-05"}
+    d.write_text(json.dumps(early))
+    assert cli.main(args) == 0
+    assert "published only up to 2026-12-05" in capsys.readouterr().out
+    assert json.loads(out.read_text())["api"]["published_through"] == "2026-12-05"
 
 
 def test_next_version_and_missing_on_the_command_line(tmp_path: Path, capsys):
