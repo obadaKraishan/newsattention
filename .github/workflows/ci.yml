@@ -1,7 +1,7 @@
 name: CI
 
 # Every action is pinned to a full commit SHA; the comment gives the exact version.
-# Dependabot (.github/dependabot.yml) proposes updates monthly.
+# Action versions are updated by hand, as ordinary commits.
 
 on:
   push:

@@ -30,6 +30,11 @@ All notable changes to this project are documented here. The format follows
   day as 0 views, and 51 day-0 and 100 day-1 rows read as 0 views; and the start-here
   summaries of 62 events, 54 of them with such a half-life (see the data card).
 
+### Removed
+- `.github/dependabot.yml`: Dependabot no longer opens pull requests. Action versions are
+  updated by hand, still pinned to full commit SHAs, and the comment at the top of `ci.yml`
+  says so.
+
 ## [0.2.1] - 2026-12-01
 
 Version 0.2.1, the first weekly version, is published on Hugging Face by pull request #2
