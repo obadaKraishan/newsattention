@@ -135,3 +135,29 @@ def test_api_unpublished_records_a_past_run(tmp_path, capsys):
     assert main([*args, "--from", "0", "--to", "2"]) == 0
     assert '"recorded": null' in capsys.readouterr().out
     assert len(backfill.load_unpublished(backfill.Store(store, raw))) == 1
+
+
+def test_daily_exits_with_its_own_code_when_the_day_arrived_during_the_run(
+    make_client, monkeypatch, tmp_path, capsys
+):
+    from datetime import date as day_of
+
+    from newsattention import backfill, daily
+    from tests.test_daily import OLD_DAY, _store_with_q1, _views_three_days
+
+    monkeypatch.setattr(backfill, "DAY_CHECK_MAX_STREAK", 0)
+    _store_with_q1(tmp_path, [OLD_DAY], OLD_DAY)
+    client, _ = make_client(_views_three_days(without_the_day=1))
+    monkeypatch.setattr(commands, "make_client", lambda args: client)
+    monkeypatch.setattr(commands, "SPAN_START", day_of(2025, 1, 1))
+    summary_file = tmp_path / "daily.json"
+    base = ["--store", str(tmp_path / "store"), "--raw", str(tmp_path / "raw")]
+    code = cli.main(["daily", *base, "--today", "2025-03-20", "--summary", str(summary_file)])
+    assert code == daily.EXIT_DAY_PARTLY_PUBLISHED == 75
+    printed = capsys.readouterr()
+    assert summary(printed.out)["api"]["day_check"]["verdict"] == "some"
+    assert "was publishing 2025-03-19 while this run was going on" in printed.err
+    assert not summary_file.exists()
+    assert not backfill.unpublished_path(
+        backfill.Store(tmp_path / "store", tmp_path / "raw")
+    ).exists()
