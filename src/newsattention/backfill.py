@@ -1235,6 +1235,151 @@ def load_unpublished(store: Store) -> list[dict[str, Any]]:
     return read_jsonl(unpublished_path(store))
 
 
+def _rows_of_calls(store: Store, plan_from: int, plan_to: int) -> Iterator[pa.Table]:
+    """The stored rows (plan index and date) of the calls ``plan_from`` to ``plan_to - 1``."""
+    folder = store.raw / "api"
+    # Each chunk holds the plan from its first index up to the next chunk's first index.
+    chunks = sorted(
+        (int(p.stem.split("-", 1)[1]), p)
+        for p in (folder.glob("chunk-*.parquet") if folder.exists() else [])
+        if p.stem.split("-", 1)[1].isdigit()
+    )
+    for k, (first, path) in enumerate(chunks):
+        upto = chunks[k + 1][0] if k + 1 < len(chunks) else None
+        if first >= plan_to or (upto is not None and upto <= plan_from):
+            continue
+        table = pq.read_table(path, columns=["plan_index", "date"])
+        idx = table.column("plan_index")
+        yield table.filter(pc.and_(pc.greater_equal(idx, plan_from), pc.less(idx, plan_to)))
+
+
+#: The day check (:func:`day_check`). A run got the asked day "for every call" when, among its
+#: calls with views the day before, the share that returned the day is at most this far under
+#: the same share one day back (four usual runs of 2,000 to 4,000 calls: at most 0.002 under;
+#: two runs made before the API published the day: 0.99 under),
+DAY_CHECK_OVERALL_MARGIN = 0.05
+#: and each tenth of the run, in the order the calls were made, is at most this far under its
+#: own share one day back (usual runs: at most 0.014 under; the last tenth, the redirect
+#: titles, returns the day for 93 to 97% of its calls, as it does one day back),
+DAY_CHECK_TENTH_MARGIN = 0.10
+#: a share being judged only over at least this many calls with views the day before,
+DAY_CHECK_MIN_CALLS = 20
+#: and no more than this many such calls in a row lack the day (usual runs: 1 or 2; the two
+#: early runs: 733 and 800). A run that starts before the day is published is caught from the
+#: eleventh call on.
+DAY_CHECK_MAX_STREAK = 10
+
+
+def day_check(
+    store: Store, plan: list[dict[str, Any]], plan_from: int, plan_to: int, day: date
+) -> dict[str, Any]:
+    """Say, with no request, whether the calls ``plan_from`` to ``plan_to - 1`` got ``day``.
+
+    A page nobody read on a day has no row for it, so one call without a row for ``day`` says
+    nothing. The test is each call's ``day`` against its own day before: among the calls that
+    asked through ``day`` and have a row for the day before, the share with a row for ``day``,
+    compared with the same share one day back (rows for the day before among the calls with a
+    row two days before), over the whole run and over each tenth of it, and the longest run of
+    such calls in a row without ``day``. The verdict is
+
+    - ``"none"``: no call returned a row for ``day`` (the API had not published it; see
+      :func:`record_unpublished`);
+    - ``"every"``: the shares and the streak are within the ``DAY_CHECK_*`` margins;
+    - ``"some"``: anything else. The API was publishing ``day`` while the run was going on, so
+      the calls made before it was there read ``day`` as a day without views;
+    - ``"no calls"``: no call of the run asked through ``day``.
+
+    Nothing is written. The counts say why: ``failed`` names the tests that did not pass.
+    """
+    iso_day = day.isoformat()
+    before, two_before = day - timedelta(days=1), day - timedelta(days=2)
+    asked = [
+        j
+        for j in range(plan_from, min(plan_to, len(plan)))
+        if (plan[j].get("span_end") or iso_day) == iso_day
+    ]
+    judged = set(asked)
+    on: dict[date, set[int]] = {day: set(), before: set(), two_before: set()}
+    for table in _rows_of_calls(store, plan_from, plan_to):
+        table = table.filter(pc.greater_equal(table.column("date"), two_before))
+        for j, d in zip(
+            table.column("plan_index").to_pylist(), table.column("date").to_pylist(), strict=True
+        ):
+            if d in on and j in judged:
+                on[d].add(j)
+
+    def shares(calls: list[int]) -> tuple[int, int, float | None, float | None]:
+        """Calls with views the day before, those of them with ``day``, and the two shares."""
+        had = [j for j in calls if j in on[before]]
+        got = sum(1 for j in had if j in on[day])
+        back = [j for j in calls if j in on[two_before]]
+        back_got = sum(1 for j in back if j in on[before])
+        return (
+            len(had),
+            got,
+            got / len(had) if had else None,
+            back_got / len(back) if back else None,
+        )
+
+    had, got, share, back = shares(asked)
+    streak = longest = 0
+    for j in asked:
+        if j in on[before]:
+            streak = 0 if j in on[day] else streak + 1
+            longest = max(longest, streak)
+    failed: list[str] = []
+    if (
+        had >= DAY_CHECK_MIN_CALLS
+        and share is not None
+        and back is not None
+        and share < back - DAY_CHECK_OVERALL_MARGIN
+    ):
+        failed.append("the whole run")
+    lowest: dict[str, Any] | None = None
+    for q in range(10):
+        part = asked[q * len(asked) // 10 : (q + 1) * len(asked) // 10]
+        t_had, t_got, t_share, t_back = shares(part)
+        if t_had < DAY_CHECK_MIN_CALLS or t_share is None or t_back is None:
+            continue
+        gap = t_back - t_share
+        if lowest is None or gap > lowest["under"]:
+            lowest = {
+                "tenth": q + 1,
+                "calls_with_views_the_day_before": t_had,
+                "of_them_with_the_day": t_got,
+                "share": round(t_share, 4),
+                "share_a_day_back": round(t_back, 4),
+                "under": round(gap, 4),
+            }
+        if t_share < t_back - DAY_CHECK_TENTH_MARGIN:
+            failed.append(f"tenth {q + 1}")
+    if longest > DAY_CHECK_MAX_STREAK:
+        failed.append("calls in a row without the day")
+    with_day = [j for j in asked if j in on[day]]
+    if not asked:
+        verdict = "no calls"
+    elif not with_day:
+        verdict = "none"
+    else:
+        verdict = "some" if failed else "every"
+    return {
+        "day": iso_day,
+        "plan_from": plan_from,
+        "plan_to": plan_to,
+        "verdict": verdict,
+        "calls": len(asked),
+        "calls_with_the_day": len(with_day),
+        "first_call_with_the_day": with_day[0] if with_day else None,
+        "calls_with_views_the_day_before": had,
+        "of_them_with_the_day": got,
+        "share": None if share is None else round(share, 4),
+        "share_a_day_back": None if back is None else round(back, 4),
+        "longest_streak_without_the_day": longest,
+        "lowest_tenth": lowest,
+        "failed": failed if verdict == "some" else [],
+    }
+
+
 def record_unpublished(
     store: Store, plan_from: int, plan_to: int, day: date
 ) -> dict[str, Any] | None:
@@ -1250,21 +1395,8 @@ def record_unpublished(
     if plan_to <= plan_from:
         return None
     latest: date | None = None
-    folder = store.raw / "api"
-    # Each chunk holds the plan from its first index up to the next chunk's first index.
-    chunks = sorted(
-        (int(p.stem.split("-", 1)[1]), p)
-        for p in (folder.glob("chunk-*.parquet") if folder.exists() else [])
-        if p.stem.split("-", 1)[1].isdigit()
-    )
-    for k, (first, path) in enumerate(chunks):
-        upto = chunks[k + 1][0] if k + 1 < len(chunks) else None
-        if first >= plan_to or (upto is not None and upto <= plan_from):
-            continue
-        table = pq.read_table(path, columns=["plan_index", "date"])
-        idx = table.column("plan_index")
-        inside = pc.and_(pc.greater_equal(idx, plan_from), pc.less(idx, plan_to))
-        top = pc.max(table.column("date").filter(inside)).as_py()
+    for table in _rows_of_calls(store, plan_from, plan_to):
+        top = pc.max(table.column("date")).as_py()
         if top is not None and (latest is None or top > latest):
             latest = top
     if latest is not None and latest >= day:
