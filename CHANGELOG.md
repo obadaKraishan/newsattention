@@ -10,6 +10,13 @@ All notable changes to this project are documented here. The format follows
 - `newsattention api-unpublished --from I --to J --day D`: records, with no request, the calls of
   a past run that were made before the Analytics API published day D, so that they are asked
   again (see Fixed).
+- The day check: after its Analytics API calls, `daily` says whether the day before came back
+  for every call, for none or for some (each call's last day against its own day before, over
+  the whole run, over each tenth of it and as calls in a row). On *some*, which means the API
+  was publishing that day during the run, `daily` stops with exit code 75 and a message that
+  gives the counts and the repair; it records nothing, and no stored answer or status line
+  changes. The run's summary holds the counts (`api.day_check`). `docs/automation.md` gives the
+  thresholds and the six runs they come from.
 
 ### Changed
 - `docs/automation.md` describes the weekly update as built (the job, its checks, its steps,
