@@ -35,7 +35,9 @@ Monday therefore covers the days up to Sunday.
    about 17 MB, so a week takes about 4,500 calls and 120 MB, and the caps leave room for two
    weeks. When none of the run's answers reaches the day before (the API had not published
    it yet), the run records its calls, and those days count as not fetched, not as zero
-   views, until a later follow-up reads them.
+   views, until a later follow-up reads them. When only some of them reach it (the API was
+   publishing the day while the run was going on), the run stops with exit code 75: see "The
+   day check" below.
 4. **The tables**: rebuilt from the store (the previous build is kept aside), then validated.
 5. **The pack**: `release build --previous` writes the next version. A file whose rows are the
    same as in the previous version is carried over byte for byte (compared by a hash of the
@@ -57,6 +59,47 @@ Monday therefore covers the days up to Sunday.
 notification on the computer). It never
 retries on its own; the next Monday runs again. A pull request that is still open on Monday
 stops the next run until the maintainer merges or closes it.
+
+### The day check
+The Analytics API answers a range of days with the days it has. A call made before a day is
+published therefore looks like a call for a page nobody read that day, and one call cannot tell
+the two apart. So after its calls `daily` looks at all of them together: among the calls that
+asked through the day before and have views the day before that, how many returned the last
+day, against the same share one day back. It then says one of three things:
+
+- **every**: the last day came back as often as the day before it did. The run goes on.
+- **none**: no call returned it. The API had not published it; the run records its calls (step
+  3), goes on, and a later follow-up reads the day.
+- **some**: the API was publishing the day while the run was going on. The calls made before it
+  was there hold it as a day without views. `daily` stops with **exit code 75** and a message
+  that gives the counts, the plan indices and the repair. It records nothing and no table is
+  built; its calls stay in the store as they were answered, and no stored answer or status
+  line is changed.
+
+A run counts as *every* when all three tests pass (`DAY_CHECK_*` in `backfill.py`):
+
+| Test, over the calls with views the day before | Four usual runs | Two runs before publication | Passes when |
+|---|---|---|---|
+| Share that returned the last day, against the same share one day back | 0.24 points over to 0.11 under | 98.8 and 99.6 points under | at most 5 points under |
+| The same in each tenth of the run, in the order of the calls, against that tenth's own share one day back (tenths with 20 or more such calls) | at most 1.4 points under | 100 points under | at most 10 points under |
+| Most such calls in a row without the last day | 1 and 2 | 733 and 800 | at most 10 |
+
+The usual runs are those of 17, 23 and 30 November and 7 December 2026 (2,035 to 4,026 calls
+each); the two others were made at about 03:00 UTC on 1 and 8 December 2026 (747 and 807
+calls), before the API had the day before. The last tenth of a run holds the old titles that
+redirect to a page; they have little traffic and return the last day for 93 to 97% of their
+calls, as they do one day back, which is why each tenth is judged against itself. A run with
+fewer than 20 calls with views the day before is judged by the third test alone.
+
+On those four runs, a run that starts before publication (its first calls lose the day) is
+caught from the eleventh such call on. What the check does not catch: a day that is missing for
+fewer than one call in ten within a tenth of the run, and never for eleven calls in a row.
+
+After a stop, the message names the first call that returned the day. The calls before it can
+be recorded as made too early with `newsattention api-unpublished --from I --to J --day D` (it
+records a range only when none of its calls returned the day), and the next `daily` reads the
+day again for them. A later `daily` judges its own calls only, so a stop that is not repaired
+leaves those calls counted as fetched.
 
 ## Versions and where they go
 | Where | Cadence | What |

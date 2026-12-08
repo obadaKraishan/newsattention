@@ -41,6 +41,59 @@ FOLLOW_UPS = (1, 7, 28)
 OTHER_FOLLOW_UP = 27
 #: Days a missing or empty country file is asked for again (two weekly runs).
 RETRY_MISSING_DAYS = 14
+#: The exit code of ``newsattention daily`` when the API was publishing the day during the
+#: run (:class:`DayPartlyPublished`): 75, the usual code for "it may work later, try again".
+EXIT_DAY_PARTLY_PUBLISHED = 75
+
+
+class DayPartlyPublished(RuntimeError):
+    """Some calls of a run got the asked day; others, with views the day before, did not.
+
+    The Analytics API was publishing the day while the run was going on (see
+    :func:`backfill.day_check`). ``check`` holds the counts. The run stops before anything is
+    recorded: its calls stay in the store as they were answered.
+    """
+
+    def __init__(self, check: dict[str, Any]) -> None:
+        self.check = check
+        super().__init__(partly_published_message(check))
+
+
+def partly_published_message(check: dict[str, Any]) -> str:
+    """What happened and what to do, in plain words and counts."""
+    day, first = check["day"], check["first_call_with_the_day"]
+    a, b = check["plan_from"], check["plan_to"]
+
+    def percent(share: float | None) -> str:
+        return "unknown" if share is None else f"{100 * share:.1f}%"
+
+    lines = [
+        f"The Analytics API was publishing {day} while this run was going on, so nothing was "
+        "recorded and no table should be built yet.",
+        f"Of the run's {check['calls_with_views_the_day_before']} calls with views the day "
+        f"before (plan indices {a} to {b - 1}), {check['of_them_with_the_day']} returned "
+        f"{day} ({percent(check['share'])}; one day back: {percent(check['share_a_day_back'])}), "
+        f"and {check['longest_streak_without_the_day']} of them in a row did not (a usual run: "
+        f"at most {backfill.DAY_CHECK_MAX_STREAK}). Not passed: {', '.join(check['failed'])}.",
+        "The calls stay in the store as they were answered, so they count as fetched through "
+        f"{day}: a call made before the day was there holds it as a day without views.",
+    ]
+    if first is not None and first > a:
+        lines.append(
+            f"To repair: the first call that returned {day} is plan index {first}. Record the "
+            f"calls before it as made too early with `newsattention api-unpublished --from {a} "
+            f"--to {first} --day {day}` (it records a range only when none of its calls "
+            f"returned the day), then run `newsattention daily` again: the follow-ups read "
+            f"{day} again. Calls from index {first} on that lack {day} cannot be told from "
+            "pages nobody read that day; look at their share before the tables are built."
+        )
+    else:
+        lines.append(
+            f"The first call of the run returned {day}, so no range can be recorded as made "
+            "too early with `newsattention api-unpublished`. Look at the calls that lack the "
+            "day before the tables are built."
+        )
+    return " ".join(lines)
 
 
 def linked_items(store: Store) -> dict[str, tuple[str, int]]:
@@ -329,6 +382,11 @@ def run_daily(
     begun = json.loads(progress_path.read_text())["next"] if progress_path.exists() else 0
     api = backfill.api_backfill(client, store, full, span_start, day, say=lambda m: None)
     ended = json.loads(progress_path.read_text())["next"] if progress_path.exists() else 0
+    # Did the day come back for every call, for none, or for some? "Some" stops here: the API
+    # was publishing the day during the run, and nothing is recorded or built on such calls.
+    check = backfill.day_check(store, full, begun, ended, day)
+    if check["verdict"] == "some":
+        raise DayPartlyPublished(check)
     # Calls made before the API published the day are recorded, so they are read again.
     early = backfill.record_unpublished(store, begun, ended, day)
     follow = [e for e in entries if e.get("follow_up")]
@@ -352,6 +410,18 @@ def run_daily(
             if early
             else ""
         )
+        + (
+            f"; {day} came back for every call ({check['of_them_with_the_day']} of the "
+            f"{check['calls_with_views_the_day_before']} with views the day before)"
+            if check["verdict"] == "every" and check["calls_with_views_the_day_before"]
+            else ""
+        )
     )
-    out["api"] = {"planned": len(entries), **kinds, **api, "unpublished": early}
+    out["api"] = {
+        "planned": len(entries),
+        **kinds,
+        **api,
+        "unpublished": early,
+        "day_check": check,
+    }
     return out

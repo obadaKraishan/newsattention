@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -752,7 +753,13 @@ def cmd_tables(args: argparse.Namespace) -> int:
 def cmd_daily(args: argparse.Namespace) -> int:
     from newsattention import daily
 
-    out = daily.run_daily(make_client(args), store_of(args), args.today, SPAN_START)
+    try:
+        out = daily.run_daily(make_client(args), store_of(args), args.today, SPAN_START)
+    except daily.DayPartlyPublished as exc:
+        # The API was publishing the day during the run: the counts, the message, its own code.
+        _print({"api": {"day_check": exc.check}})
+        print(str(exc), file=sys.stderr)
+        return daily.EXIT_DAY_PARTLY_PUBLISHED
     _print(out)
     if args.summary is not None:
         args.summary.parent.mkdir(parents=True, exist_ok=True)

@@ -374,3 +374,99 @@ def test_daily_records_days_the_api_had_not_published(make_client, tmp_path):
         backfill.load_unpublished(store),
     )
     assert covered[("Q1", "en.wikipedia")][1] == DAY
+
+
+def _views_three_days(without_the_day: int):
+    """The fake server: each per-article call returns the two days before the asked end and,
+    after the first ``without_the_day`` calls, the asked end too (the day arrives mid-run)."""
+    seen = {"calls": 0}
+
+    def views(method, url, params, headers):
+        if url.startswith("https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/"):
+            s = url.rsplit("/", 1)[1][:8]  # the last day asked, YYYYMMDD
+            end = date(int(s[:4]), int(s[4:6]), int(s[6:8]))
+            seen["calls"] += 1
+            back = (2, 1, 0) if seen["calls"] > without_the_day else (2, 1)
+            items = [{"timestamp": f"{end - timedelta(days=k):%Y%m%d}00", "views": 7} for k in back]
+            return FakeResponse(200, {"items": items})
+        return handler(method, url, params, headers)
+
+    return views
+
+
+def test_daily_says_the_day_came_back_for_every_call(make_client, tmp_path):
+    store = _store_with_q1(tmp_path, [OLD_DAY], OLD_DAY)
+    client, _ = make_client(_views_three_days(without_the_day=0))
+    lines: list[str] = []
+    out = daily.run_daily(client, store, TODAY, date(2025, 1, 1), say=lines.append)
+    check = out["api"]["day_check"]
+    assert (check["verdict"], check["calls"], check["of_them_with_the_day"]) == ("every", 3, 3)
+    assert (check["plan_from"], check["plan_to"], check["day"]) == (1, 4, "2025-03-19")
+    assert "2025-03-19 came back for every call (3 of the 3 with views the day before)" in lines[-1]
+    assert out["api"]["unpublished"] is None
+
+
+def test_daily_says_no_call_got_the_day(make_client, tmp_path):
+    store = _store_with_q1(tmp_path, [OLD_DAY], OLD_DAY)
+    client, _ = make_client(_views_three_days(without_the_day=99))
+    out = daily.run_daily(client, store, TODAY, date(2025, 1, 1), say=lambda m: None)
+    assert out["api"]["day_check"]["verdict"] == "none"
+    assert out["api"]["unpublished"]["published_through"] == "2025-03-18"  # recorded, as before
+
+
+def test_daily_stops_when_the_day_arrived_during_the_run(make_client, monkeypatch, tmp_path):
+    import pytest
+
+    # A real run is judged over thousands of calls; here one call in a row is already too many.
+    monkeypatch.setattr(backfill, "DAY_CHECK_MAX_STREAK", 0)
+    store = _store_with_q1(tmp_path, [OLD_DAY], OLD_DAY)
+    client, _ = make_client(_views_three_days(without_the_day=1))
+    with pytest.raises(daily.DayPartlyPublished) as stopped:
+        daily.run_daily(client, store, TODAY, date(2025, 1, 1), say=lambda m: None)
+    check = stopped.value.check
+    assert (check["verdict"], check["failed"]) == ("some", ["calls in a row without the day"])
+    assert (check["plan_from"], check["plan_to"], check["first_call_with_the_day"]) == (1, 4, 2)
+    message = str(stopped.value)
+    assert "was publishing 2025-03-19 while this run was going on" in message
+    assert "2 returned 2025-03-19 (66.7%; one day back: 100.0%)" in message
+    assert "`newsattention api-unpublished --from 1 --to 2 --day 2025-03-19`" in message
+    # Nothing is recorded, and the calls stay in the store as they were answered.
+    assert not backfill.unpublished_path(store).exists()
+    statuses = backfill.read_jsonl(store.root / "api" / "status.jsonl")
+    assert [s["plan_index"] for s in statuses] == [0, 1, 2, 3]
+    assert {s["last"] for s in statuses[1:]} == {"2025-03-19"}
+    chunks = sorted(p.name for p in (store.raw / "api").iterdir())
+    assert chunks == ["chunk-0000001.parquet"]
+    # The repair the message gives: record the call made too early (a new item's, here); its
+    # next follow-up, a day later, then reads March 19 again.
+    assert backfill.record_unpublished(store, 1, 2, DAY) is not None
+    client, _ = make_client(_views_three_days(without_the_day=0))
+    tomorrow = TODAY + timedelta(days=1)
+    again = daily.run_daily(client, store, tomorrow, date(2025, 1, 1), say=lambda m: None)
+    assert again["api"]["day_check"]["verdict"] == "every"
+    plan = backfill.read_jsonl(store.root / "api" / "plan.jsonl")
+    early = plan[1]
+    assert any(
+        (p["qid"], p["project"]) == (early["qid"], early["project"])
+        and p["span_start"] <= "2025-03-19" <= p["span_end"]
+        for p in plan[4:]
+    )
+
+
+def test_the_message_when_the_first_call_returned_the_day():
+    check = {
+        "day": "2025-03-19",
+        "plan_from": 10,
+        "plan_to": 50,
+        "first_call_with_the_day": 10,
+        "calls_with_views_the_day_before": 40,
+        "of_them_with_the_day": 20,
+        "share": 0.5,
+        "share_a_day_back": None,
+        "longest_streak_without_the_day": 4,
+        "failed": ["tenth 3"],
+    }
+    message = daily.partly_published_message(check)
+    assert "no range can be recorded as made too early" in message
+    assert "(50.0%; one day back: unknown)" in message and "Not passed: tenth 3." in message
+    assert "--from" not in message
