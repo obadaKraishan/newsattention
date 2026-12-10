@@ -16,9 +16,11 @@ from newsattention.client import Budget, UsageLog, WikimediaClient
 
 @pytest.fixture(autouse=True)
 def private_lock(tmp_path_factory: Any, monkeypatch: Any) -> Any:
-    """Every test gets its own Wikimedia lock file, released afterwards."""
+    """Every test gets its own Wikimedia lock file, released afterwards, and its own shared
+    lock file, so no test ever waits on (or writes) the one other clients use."""
     path = tmp_path_factory.mktemp("lock") / "wikimedia.lock"
     monkeypatch.setenv(lock.ENV_PATH, str(path))
+    monkeypatch.setenv("WIKIMEDIA_LOCK_FILE", str(path.with_name("shared-request.lock")))
     yield path
     lock.release_held()
 

@@ -28,6 +28,7 @@ import hashlib
 import json
 import re
 import shutil
+import sys
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -1353,6 +1354,14 @@ def git_head() -> str | None:
 
 
 def cmd_build(args: Any) -> int:
+    from newsattention import refetch
+    from newsattention.backfill import Store
+
+    try:
+        refetch.check_version(Store(args.store, args.store), args.version)
+    except refetch.Refused as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     manifest = build_pack(
         args.tables,
         args.out,

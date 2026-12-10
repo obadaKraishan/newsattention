@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from newsattention import backfill, lock
-from newsattention.client import Budget, UsageLog, WikimediaClient
+from newsattention.client import Budget, SharedLock, UsageLog, WikimediaClient
 
 DEFAULT_STORE = Path("data/interim/store")
 DEFAULT_RAW = Path("data/raw")
@@ -32,7 +32,9 @@ def make_client(args: argparse.Namespace) -> WikimediaClient:
     """A client whose caps count every request in the log since ``--since``.
 
     It first takes the Wikimedia lock (one command at a time on this machine, whatever the
-    host); a second command refuses with a plain message, or waits with ``--wait``.
+    host); a second command refuses with a plain message, or waits with ``--wait``. Every
+    request then also takes its turn in the shared Wikimedia lock (:class:`SharedLock`), which
+    other projects' clients use too.
     """
     try:
         lock.hold(command_name(args), wait=getattr(args, "wait", False))
@@ -47,7 +49,7 @@ def make_client(args: argparse.Namespace) -> WikimediaClient:
             caps[family] = cap
     groups = {"mediawiki": (("action", "wikidata"), args.cap_mediawiki)}
     budget = Budget.from_log(usage.rows(), since, caps, args.max_bytes, groups)
-    return WikimediaClient(usage, budget, min_interval=args.min_interval)
+    return WikimediaClient(usage, budget, min_interval=args.min_interval, shared=SharedLock())
 
 
 def store_of(args: argparse.Namespace) -> backfill.Store:
@@ -220,8 +222,17 @@ def cmd_classes(args: argparse.Namespace) -> int:
 
 def cmd_api_unpublished(args: argparse.Namespace) -> int:
     """Record, with no request, the calls of a past run made before the API published a day."""
-    rec = backfill.record_unpublished(store_of(args), args.plan_from, args.plan_to, args.day)
-    _print(rec or {"recorded": None, "why": f"a row of those calls reaches {args.day}"})
+    rec = backfill.record_unpublished(
+        store_of(args), args.plan_from, args.plan_to, args.day, partial=args.partial
+    )
+    _print(
+        rec
+        or {
+            "recorded": None,
+            "why": f"a row of those calls reaches {args.day}; add --partial to record the range "
+            f"all the same (every call of it then reads {args.day} again)",
+        }
+    )
     return 0
 
 
@@ -739,7 +750,7 @@ def cmd_tables(args: argparse.Namespace) -> int:
         backfill.load_unpublished(store),
     )
     bank = tables.SeriesBank(SPAN_START, args.end)
-    bank.load(sorted((store.raw / "api").glob("chunk-*.parquet")), plan, covered)
+    bank.load(sorted((store.raw / "api").glob("chunk-*.parquet")), plan, covered, statuses)
     summary["page_series_dropped"] = bank.keep_pages(set(backfill.linked_without_item(store)))
     summary.update(tables.write_views_api(bank, out))
     summary.update(tables.write_series(bank, out, args.end))
@@ -755,6 +766,9 @@ def cmd_daily(args: argparse.Namespace) -> int:
 
     try:
         out = daily.run_daily(make_client(args), store_of(args), args.today, SPAN_START)
+    except daily.NeedsAHand as exc:
+        print(str(exc), file=sys.stderr)
+        return daily.EXIT_NEEDS_A_HAND
     except daily.DayPartlyPublished as exc:
         # The API was publishing the day during the run: the counts, the message, its own code.
         _print({"api": {"day_check": exc.check}})
@@ -921,6 +935,12 @@ def register(sub: Any) -> None:
         "--to", dest="plan_to", type=int, required=True, help="plan index after the last"
     )
     p.add_argument("--day", type=date.fromisoformat, required=True, help="the last day asked for")
+    p.add_argument(
+        "--partial",
+        action="store_true",
+        help="record the range even when some of its calls returned the day (a run the day "
+        "check stopped): every call of it then reads the day again",
+    )
     p.set_defaults(func=cmd_api_unpublished)
 
     p = sub.add_parser(
