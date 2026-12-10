@@ -7,6 +7,23 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `newsattention refetch plan`, `refetch run` and `refetch status`: ask the Analytics API again
+  for days it changed after the store read them. Wikimedia re-ran its bot detection over
+  2026-06-20 to 2026-10-27 in the per-article data while the store was first filled; the plan
+  reads the store alone and asks once per series, old title and redirect title for the days
+  of that window that come from a call made before 2026-11-23 15:23 UTC. `--dry-run` only
+  counts (on the store of 8 December 2026: 120,247 calls, 33.4 hours at 60 a minute). `run`
+  sends the written plan in resumable slices (`--max-calls`, `--until`, `--rate` up to 120 a
+  minute) that stop between two calls, never in the weekly jobs' windows (Mondays 10:30 to
+  13:00 and Tuesdays 10:00 to 13:00 Central) nor while another command holds the command lock.
+  The new answers are follow-ups: each replaces the days it asked for, and the stored answers
+  stay as they are. `docs/automation.md`, "A refetch".
+- The shared Wikimedia lock: every request takes its turn in one lock file with the other
+  Wikimedia clients on the computer (`WIKIMEDIA_LOCK_FILE`; one request at a time, 0.35 s
+  apart). A client's own slower pace is never written into the file.
+- `newsattention api-unpublished --partial`: records a range in which some calls returned the
+  day (a run the day check stopped), so that the follow-ups read the day again for every call
+  of it.
 - `newsattention api-unpublished --from I --to J --day D`: records, with no request, the calls of
   a past run that were made before the Analytics API published day D, so that they are asked
   again (see Fixed).
@@ -19,6 +36,14 @@ All notable changes to this project are documented here. The format follows
   thresholds and the six runs they come from.
 
 ### Changed
+- `daily` remembers a day-check stop (`api/day_stops.jsonl` in the store) and refuses to start,
+  with exit code 78 and the repair in its message, until the stopped run's calls are recorded
+  for re-reading; it refuses the same way while a refetch slice left calls planned and not
+  sent. A later run used to judge its own calls only, so an unrepaired stop left those calls
+  counted as fetched.
+- Once a refetch call is stored, `weekly next-version` and `release build` refuse every version
+  under the refetch's release ("a refetch is in the store: build 0.3.0 by hand first"), so no
+  weekly patch version mixes days read again with days read before.
 - `docs/automation.md` describes the weekly update as built (the job, its checks, its steps,
   where each version goes and what a week costs); `docs/data-card.md` describes version 0.2.1;
   `docs/release-layout.md` gives the yearly CSV files and the weekly versions; the README gives
@@ -26,6 +51,15 @@ All notable changes to this project are documented here. The format follows
   it, such as "NewsAttention 0.2.1 (#2)".
 
 ### Fixed
+- Two calls through the same old title of a moved page over the same days were summed in the
+  tables. A later call now replaces the days it asked for, as a call through a redirect title
+  already did. In version 0.2.2 this counted views twice in 478 English series on 607 days,
+  mostly the day of a move (36.3 million views in all, more than half of them in five series),
+  and changed 3,037 `attention` rows and 973 `attention_summary` rows (20 of them in other
+  editions, through `languages_lift2`); no other table changes. The next version carries the
+  correction.
+- A follow-up answered with no views at all never reached the tables, so its days kept the
+  earlier answer; it now sets them to zero (no series of version 0.2.2 changes).
 - An update run before the Analytics API had published the day before counted that day as
   fetched with no views, since the API answers a range with the days it has. The run now
   records such calls (`api/unpublished.jsonl` in the store; the status lines and the raw
