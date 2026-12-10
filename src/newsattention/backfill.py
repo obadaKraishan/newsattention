@@ -1120,6 +1120,10 @@ API_SCHEMA = pa.schema(
 )
 
 
+class StopRequested(RuntimeError):
+    """A caller of :func:`api_backfill` asked it to stop before the next call."""
+
+
 def api_backfill(
     client: WikimediaClient,
     store: Store,
@@ -1129,11 +1133,15 @@ def api_backfill(
     chunk: int = 250,
     say: Say = print,
     max_calls: int | None = None,
-) -> dict[str, int]:
+    should_stop: Callable[[], str | None] | None = None,
+) -> dict[str, Any]:
     """Fetch the plan in chunks; each finished chunk is one raw Parquet file.
 
     With ``max_calls`` the run stops at the first chunk boundary at or after that many calls,
     so a long run can be done in slices (another command can take the lock in between).
+    ``should_stop`` is asked before every call; when it gives a reason, the run stops there:
+    the calls made so far are written (chunk, status lines, progress) as at a chunk's end, and
+    ``stopped`` names the reason.
 
     The progress file names the next plan index; a re-run starts there. Days the API leaves
     out are zeros and are not stored (the plan's span says which days are covered).
@@ -1141,13 +1149,17 @@ def api_backfill(
     progress_path = store.root / "api" / "progress.json"
     status_path = store.root / "api" / "status.jsonl"
     progress = json.loads(progress_path.read_text()) if progress_path.exists() else {"next": 0}
-    out = {"calls": 0, "ok": 0, "no_views": 0, "errors": 0}
+    out: dict[str, Any] = {"calls": 0, "ok": 0, "no_views": 0, "errors": 0, "stopped": None}
     i = progress["next"]
     while i < len(plan):
         rows: dict[str, list[Any]] = {name: [] for name in API_SCHEMA.names}
         statuses = []
-        stop = None
+        stop: Exception | None = None
         for j in range(i, min(i + chunk, len(plan))):
+            reason = should_stop() if should_stop is not None else None
+            if reason:
+                stop = StopRequested(reason)
+                break
             item = plan[j]
             first = date.fromisoformat(item.get("span_start") or start.isoformat())
             last = date.fromisoformat(item.get("span_end") or end.isoformat())
@@ -1200,6 +1212,7 @@ def api_backfill(
             append_jsonl(status_path, statuses)
             write_json(progress_path, {"next": done_to, "updated": iso(utc_now())})
         if stop is not None:
+            out["stopped"] = str(stop)
             say(f"api: stopped at plan index {done_to}: {stop}")
             break
         i = done_to

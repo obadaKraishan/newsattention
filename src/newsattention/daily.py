@@ -23,7 +23,8 @@ after missed days (a weekly run, say) catches up, and a missed day costs nothing
 Each step prints one summary line. Tables are rebuilt with ``newsattention tables``.
 
 Before the first step, the update refuses to start (:class:`NeedsAHand`, no request sent) while
-an earlier run's day-check stop is not repaired (:func:`backfill.open_day_stops`).
+an earlier run's day-check stop is not repaired (:func:`backfill.open_day_stops`), or while a
+refetch slice left calls planned and not sent (:func:`newsattention.refetch.pending`).
 """
 
 from __future__ import annotations
@@ -257,9 +258,14 @@ def run_daily(
     languages: int = 5,
 ) -> dict[str, Any]:
     """The daily update for ``today``: every step catches up from where the store stops."""
+    from newsattention import refetch
+
     open_stops = backfill.open_day_stops(store)
     if open_stops:
         raise NeedsAHand(open_stop_message(open_stops[0]))
+    left = refetch.pending(store)
+    if left:
+        raise NeedsAHand(refetch.pending_message(left))
     day = today - timedelta(days=1)
     out: dict[str, Any] = {"day": day.isoformat()}
     last_read = last_portal_day(store)
