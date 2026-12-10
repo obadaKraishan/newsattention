@@ -222,8 +222,17 @@ def cmd_classes(args: argparse.Namespace) -> int:
 
 def cmd_api_unpublished(args: argparse.Namespace) -> int:
     """Record, with no request, the calls of a past run made before the API published a day."""
-    rec = backfill.record_unpublished(store_of(args), args.plan_from, args.plan_to, args.day)
-    _print(rec or {"recorded": None, "why": f"a row of those calls reaches {args.day}"})
+    rec = backfill.record_unpublished(
+        store_of(args), args.plan_from, args.plan_to, args.day, partial=args.partial
+    )
+    _print(
+        rec
+        or {
+            "recorded": None,
+            "why": f"a row of those calls reaches {args.day}; add --partial to record the range "
+            f"all the same (every call of it then reads {args.day} again)",
+        }
+    )
     return 0
 
 
@@ -757,6 +766,9 @@ def cmd_daily(args: argparse.Namespace) -> int:
 
     try:
         out = daily.run_daily(make_client(args), store_of(args), args.today, SPAN_START)
+    except daily.NeedsAHand as exc:
+        print(str(exc), file=sys.stderr)
+        return daily.EXIT_NEEDS_A_HAND
     except daily.DayPartlyPublished as exc:
         # The API was publishing the day during the run: the counts, the message, its own code.
         _print({"api": {"day_check": exc.check}})
@@ -923,6 +935,12 @@ def register(sub: Any) -> None:
         "--to", dest="plan_to", type=int, required=True, help="plan index after the last"
     )
     p.add_argument("--day", type=date.fromisoformat, required=True, help="the last day asked for")
+    p.add_argument(
+        "--partial",
+        action="store_true",
+        help="record the range even when some of its calls returned the day (a run the day "
+        "check stopped): every call of it then reads the day again",
+    )
     p.set_defaults(func=cmd_api_unpublished)
 
     p = sub.add_parser(

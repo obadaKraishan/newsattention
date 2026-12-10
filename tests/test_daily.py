@@ -469,4 +469,87 @@ def test_the_message_when_the_first_call_returned_the_day():
     message = daily.partly_published_message(check)
     assert "no range can be recorded as made too early" in message
     assert "(50.0%; one day back: unknown)" in message and "Not passed: tenth 3." in message
-    assert "--from" not in message
+    # The only repair records every call of the run, those that returned the day too.
+    assert "`newsattention api-unpublished --from 10 --to 50 --day 2025-03-19 --partial`" in message
+    assert "--to 10 " not in message
+    assert "the next `newsattention daily` refuses to start" in message
+
+
+def test_a_stop_is_remembered_and_the_next_run_waits_for_its_repair(
+    make_client, monkeypatch, tmp_path, capsys
+):
+    import pytest
+
+    from newsattention import cli
+
+    monkeypatch.setattr(backfill, "DAY_CHECK_MAX_STREAK", 0)
+    store = _store_with_q1(tmp_path, [OLD_DAY], OLD_DAY)
+    client, _ = make_client(_views_three_days(without_the_day=1))
+    with pytest.raises(daily.DayPartlyPublished) as stopped:
+        daily.run_daily(client, store, TODAY, date(2025, 1, 1), say=lambda m: None)
+    assert "the next `newsattention daily` refuses to start" in str(stopped.value)
+    stops = backfill.open_day_stops(store)
+    assert [(s["day"], s["plan_from"], s["plan_to"], s["first_call_with_the_day"]) for s in stops] == [
+        ("2025-03-19", 1, 4, 2)
+    ]  # fmt: skip
+    # The next run refuses before any request, with the commands that repair the stop.
+    tomorrow = TODAY + timedelta(days=1)
+    client, session = make_client(_views_three_days(without_the_day=0))
+    with pytest.raises(daily.NeedsAHand) as refused:
+        daily.run_daily(client, store, tomorrow, date(2025, 1, 1), say=lambda m: None)
+    assert session.calls == []
+    message = str(refused.value)
+    assert "this run does not start (no request was sent)" in message
+    assert "`newsattention api-unpublished --from 1 --to 2 --day 2025-03-19`" in message
+    assert "`newsattention api-unpublished --from 1 --to 4 --day 2025-03-19 --partial`" in message
+    where = ["--store", str(store.root), "--raw", str(store.raw), "--log", str(tmp_path / "u.csv")]
+    assert cli.main(["daily", *where, "--today", tomorrow.isoformat()]) == 78
+    assert "this run does not start" in capsys.readouterr().err
+    # Without --partial the range is not recorded (calls 2 and 3 returned the day).
+    assert cli.main(["api-unpublished", *where[:4], "--from", "1", "--to", "4", "--day", "2025-03-19"]) == 0  # fmt: skip
+    assert "add --partial" in capsys.readouterr().out
+    assert backfill.open_day_stops(store) != []
+    assert cli.main(["api-unpublished", *where[:4], "--from", "1", "--to", "4", "--day", "2025-03-19", "--partial"]) == 0  # fmt: skip
+    rec = backfill.load_unpublished(store)[-1]
+    assert (rec["published_through"], rec["partial"], rec["calls_with_the_day"]) == (
+        "2025-03-18",
+        True,
+        2,
+    )
+    assert backfill.open_day_stops(store) == []
+    again = daily.run_daily(client, store, tomorrow, date(2025, 1, 1), say=lambda m: None)
+    assert again["api"]["day_check"]["verdict"] == "every"
+    # Every call of the stopped run counts as fetched up to March 18 only, those that returned
+    # March 19 too, so the follow-ups read it again: English at once, other editions at day 27.
+    plan = backfill.read_jsonl(store.root / "api" / "plan.jsonl")
+    english = [e for e in plan[1:4] if e["project"] == "en.wikipedia"]
+    assert len(english) == 2
+    for early in english:
+        assert any(
+            (p["qid"], p["project"]) == (early["qid"], early["project"])
+            and p["span_start"] <= "2025-03-19" <= p["span_end"]
+            for p in plan[4:]
+        )
+    statuses = backfill.read_jsonl(store.root / "api" / "status.jsonl")
+    covered = backfill.coverage(
+        plan[:4], statuses, None, date(2025, 1, 1), backfill.load_unpublished(store)
+    )
+    assert covered[("Q2", "de.wikipedia")][1] == date(2025, 3, 18)
+
+
+def test_records_repair_a_stop_together(tmp_path):
+    store = Store(tmp_path / "store", tmp_path / "raw")
+    check = {"day": "2025-03-19", "plan_from": 10, "plan_to": 50, "first_call_with_the_day": 10}
+    backfill.record_day_stop(store, check | {"calls": 40, "calls_with_the_day": 20})
+    assert backfill.stop_needs(backfill.open_day_stops(store)[0]) == (10, 50)
+    rec = {"asked_through": "2025-03-19", "published_through": "2025-03-18"}
+    other_day = rec | {"asked_through": "2025-03-12"}
+    backfill.append_jsonl(
+        backfill.unpublished_path(store),
+        [rec | {"plan_from": 10, "plan_to": 30}, other_day | {"plan_from": 30, "plan_to": 50}],
+    )
+    assert len(backfill.open_day_stops(store)) == 1  # 30 to 49 are recorded for another day
+    backfill.append_jsonl(
+        backfill.unpublished_path(store), [rec | {"plan_from": 25, "plan_to": 50}]
+    )
+    assert backfill.open_day_stops(store) == []

@@ -1381,7 +1381,7 @@ def day_check(
 
 
 def record_unpublished(
-    store: Store, plan_from: int, plan_to: int, day: date
+    store: Store, plan_from: int, plan_to: int, day: date, partial: bool = False
 ) -> dict[str, Any] | None:
     """Record, with no request, that the calls ``plan_from`` to ``plan_to - 1`` came too early.
 
@@ -1390,27 +1390,90 @@ def record_unpublished(
     reaches ``day``, the API had not published it: the record caps those calls' last fetched
     day at the last day any of them returned (the day before ``day`` when none returned a row),
     so :func:`coverage` treats the later days as not fetched and the follow-ups read them again.
-    Nothing is recorded when a row reaches ``day``. Status lines and chunks stay as written.
+    Nothing is recorded when a row reaches ``day``, unless ``partial``: then the API was
+    publishing ``day`` during the run (:func:`day_check` says "some"), and the record caps every
+    call of the range at the day before ``day``, so the follow-ups read ``day`` again for all of
+    them, those that returned it too. Status lines and chunks stay as written.
     """
     if plan_to <= plan_from:
         return None
     latest: date | None = None
+    with_day: set[int] = set()
     for table in _rows_of_calls(store, plan_from, plan_to):
         top = pc.max(table.column("date")).as_py()
         if top is not None and (latest is None or top > latest):
             latest = top
-    if latest is not None and latest >= day:
+        reached = table.filter(pc.greater_equal(table.column("date"), day))
+        with_day.update(reached.column("plan_index").to_pylist())
+    if latest is not None and latest >= day and not partial:
         return None
-    through = latest if latest is not None else day - timedelta(days=1)
-    record = {
+    if latest is not None and latest >= day:
+        through = day - timedelta(days=1)
+    else:
+        through = latest if latest is not None else day - timedelta(days=1)
+    record: dict[str, Any] = {
         "plan_from": plan_from,
         "plan_to": plan_to,
         "asked_through": day.isoformat(),
         "published_through": through.isoformat(),
         "recorded_at": iso(utc_now()),
     }
+    if with_day:
+        record |= {"partial": True, "calls_with_the_day": len(with_day)}
     append_jsonl(unpublished_path(store), [record])
     return record
+
+
+def day_stops_path(store: Store) -> Path:
+    return store.root / "api" / "day_stops.jsonl"
+
+
+def record_day_stop(store: Store, check: dict[str, Any]) -> dict[str, Any]:
+    """Remember that a run's day check said "some" (see :func:`open_day_stops`)."""
+    stop = {
+        "day": check["day"],
+        "plan_from": check["plan_from"],
+        "plan_to": check["plan_to"],
+        "first_call_with_the_day": check["first_call_with_the_day"],
+        "calls": check["calls"],
+        "calls_with_the_day": check["calls_with_the_day"],
+        "recorded_at": iso(utc_now()),
+    }
+    append_jsonl(day_stops_path(store), [stop])
+    return stop
+
+
+def stop_needs(stop: dict[str, Any]) -> tuple[int, int]:
+    """The plan indices a record must cover to repair ``stop``: the calls made before the first
+    one that returned the day, or, when the first call of the run returned it, the whole run."""
+    a, first = int(stop["plan_from"]), stop.get("first_call_with_the_day")
+    if first is not None and int(first) > a:
+        return a, int(first)
+    return a, int(stop["plan_to"])
+
+
+def open_day_stops(store: Store) -> list[dict[str, Any]]:
+    """The day-check stops whose calls are not recorded for re-reading yet.
+
+    A stop is repaired once the records of :func:`record_unpublished` for its day cover the
+    plan indices :func:`stop_needs` names (one record or several).
+    """
+    records = load_unpublished(store)
+    out = []
+    for stop in read_jsonl(day_stops_path(store)):
+        lo, hi = stop_needs(stop)
+        spans = sorted(
+            (int(r["plan_from"]), int(r["plan_to"]))
+            for r in records
+            if r["asked_through"] == stop["day"]
+        )
+        reach = lo
+        for a, b in spans:
+            if a <= reach:
+                reach = max(reach, b)
+        if reach < hi:
+            out.append(stop)
+    return out
 
 
 def coverage(

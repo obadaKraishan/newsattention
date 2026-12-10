@@ -21,6 +21,9 @@ after missed days (a weekly run, say) catches up, and a missed day costs nothing
    event are complete 28 days after it.
 
 Each step prints one summary line. Tables are rebuilt with ``newsattention tables``.
+
+Before the first step, the update refuses to start (:class:`NeedsAHand`, no request sent) while
+an earlier run's day-check stop is not repaired (:func:`backfill.open_day_stops`).
 """
 
 from __future__ import annotations
@@ -44,6 +47,39 @@ RETRY_MISSING_DAYS = 14
 #: The exit code of ``newsattention daily`` when the API was publishing the day during the
 #: run (:class:`DayPartlyPublished`): 75, the usual code for "it may work later, try again".
 EXIT_DAY_PARTLY_PUBLISHED = 75
+#: The exit code of ``newsattention daily`` when it refuses to start (:class:`NeedsAHand`):
+#: 78, the usual code for "the setup needs fixing first".
+EXIT_NEEDS_A_HAND = 78
+
+
+class NeedsAHand(RuntimeError):
+    """The store needs a step by hand before the daily update may run; nothing was sent."""
+
+
+def open_stop_message(stop: dict[str, Any]) -> str:
+    """Why the update refuses after a day-check stop, and the commands that repair it."""
+    day, a, b = stop["day"], int(stop["plan_from"]), int(stop["plan_to"])
+    first = stop.get("first_call_with_the_day")
+    lines = [
+        f"An earlier daily run stopped because the Analytics API was publishing {day} while it "
+        f"ran (plan indices {a} to {b - 1}), and its calls are not recorded for re-reading yet. "
+        "Until they are, they count as fetched and their missing days as days without views, so "
+        "this run does not start (no request was sent).",
+    ]
+    if first is not None and int(first) > a:
+        lines.append(
+            f"To repair: record the calls made before the first one that returned {day} "
+            f"(plan index {first}) with `newsattention api-unpublished --from {a} --to {first} "
+            f"--day {day}`, or every call of that run with `newsattention api-unpublished "
+            f"--from {a} --to {b} --day {day} --partial`; then run `newsattention daily` again."
+        )
+    else:
+        lines.append(
+            f"To repair: the first call of that run returned {day}, so record every call of the "
+            f"run with `newsattention api-unpublished --from {a} --to {b} --day {day} --partial`; "
+            "then run `newsattention daily` again."
+        )
+    return " ".join(lines)
 
 
 class DayPartlyPublished(RuntimeError):
@@ -85,14 +121,21 @@ def partly_published_message(check: dict[str, Any]) -> str:
             f"--to {first} --day {day}` (it records a range only when none of its calls "
             f"returned the day), then run `newsattention daily` again: the follow-ups read "
             f"{day} again. Calls from index {first} on that lack {day} cannot be told from "
-            "pages nobody read that day; look at their share before the tables are built."
+            "pages nobody read that day; look at their share before the tables are built, or "
+            f"record every call of the run with `newsattention api-unpublished --from {a} --to "
+            f"{b} --day {day} --partial`."
         )
     else:
         lines.append(
             f"The first call of the run returned {day}, so no range can be recorded as made "
-            "too early with `newsattention api-unpublished`. Look at the calls that lack the "
-            "day before the tables are built."
+            "too early on its own. To repair: record every call of the run with "
+            f"`newsattention api-unpublished --from {a} --to {b} --day {day} --partial`; the "
+            f"follow-ups then read {day} again for all of them."
         )
+    lines.append(
+        "The stop is remembered: the next `newsattention daily` refuses to start until the "
+        "calls are recorded."
+    )
     return " ".join(lines)
 
 
@@ -214,6 +257,9 @@ def run_daily(
     languages: int = 5,
 ) -> dict[str, Any]:
     """The daily update for ``today``: every step catches up from where the store stops."""
+    open_stops = backfill.open_day_stops(store)
+    if open_stops:
+        raise NeedsAHand(open_stop_message(open_stops[0]))
     day = today - timedelta(days=1)
     out: dict[str, Any] = {"day": day.isoformat()}
     last_read = last_portal_day(store)
@@ -386,6 +432,8 @@ def run_daily(
     # was publishing the day during the run, and nothing is recorded or built on such calls.
     check = backfill.day_check(store, full, begun, ended, day)
     if check["verdict"] == "some":
+        # Remembered, so the next run refuses to start until the calls are recorded.
+        backfill.record_day_stop(store, check)
         raise DayPartlyPublished(check)
     # Calls made before the API published the day are recorded, so they are read again.
     early = backfill.record_unpublished(store, begun, ended, day)

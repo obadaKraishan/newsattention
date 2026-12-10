@@ -463,3 +463,23 @@ def test_roles_read_tables_built_before_page_ids(tmp_path):
     pq.write_table(pq.read_table(path).drop(["page_id"]), path)
     _, all_roles, _ = tables.compute_roles(store, out)
     assert len(next(iter(all_roles.values()))) == 2
+
+
+def test_record_unpublished_partial_records_a_range_in_which_some_calls_got_the_day(tmp_path):
+    store = Store(tmp_path / "store", tmp_path / "raw")
+    day = date(2025, 3, 19)
+    _chunk(
+        store, 0, [(0, day - timedelta(days=1)), (1, day), (2, day), (3, day - timedelta(days=2))]
+    )
+    assert backfill.record_unpublished(store, 0, 4, day) is None
+    rec = backfill.record_unpublished(store, 0, 4, day, partial=True)
+    assert rec is not None
+    assert (rec["published_through"], rec["partial"], rec["calls_with_the_day"]) == (
+        "2025-03-18",
+        True,
+        2,
+    )
+    # A range where no call got the day is recorded as before, with or without the option.
+    plain = backfill.record_unpublished(store, 3, 4, day, partial=True)
+    assert plain is not None and "partial" not in plain
+    assert plain["published_through"] == "2025-03-17"
