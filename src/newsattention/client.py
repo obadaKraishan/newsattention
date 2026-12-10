@@ -12,26 +12,60 @@ Every request:
 
 An HTTP 403 means the source has blocked us. The client raises :class:`SourceBlocked` and the
 caller stops using that source; it never retries or works around a block.
+
+The shared lock
+---------------
+Other Wikimedia clients on the same machine may share one lock file, so that together they stay
+one request at a time and inside Wikimedia's rate limits (:class:`SharedLock`). The file is the
+value of ``WIKIMEDIA_LOCK_FILE`` when it is set, otherwise
+``~/Library/Caches/wikimedia-clients/request.lock`` on macOS and
+``$XDG_CACHE_HOME/wikimedia-clients/request.lock`` (or ``~/.cache/...``) elsewhere. For each
+request (each try of it):
+
+1. open the file (create it if missing) and take an exclusive ``flock`` on it;
+2. read the file: one number, the Unix time before which no request may start (empty or
+   unreadable means 0); sleep until then;
+3. send the request and wait for its answer's headers, still holding the lock;
+4. write the time before which the next request may not start, at least
+   :data:`SHARED_GAP` seconds after this one started, then release the lock.
+
+The client's own pace (``min_interval``, the command line's ``--min-interval`` or ``--rate``)
+is kept before the lock is taken: it spaces this client's requests only and never writes a
+longer gap into the file. A download takes the lock only to start; its body is read after.
+This lock is not the command lock of :mod:`newsattention.lock`, which keeps one newsattention
+command at a time and stays as it is.
 """
 
 from __future__ import annotations
 
+import contextlib
 import csv
+import os
+import sys
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 from urllib.parse import urlsplit
 
 import requests
 
 from newsattention import __version__, durable
 
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows has no flock; the lock is then a no-op
+    fcntl = None  # type: ignore[assignment]
+
 CONTACT_URL = "https://github.com/obadaKraishan"
 LOG_FIELDS = ["time", "method", "host", "path", "status", "bytes"]
 MAXLAG_SECONDS = 5
+#: The environment variable that names the shared Wikimedia lock file.
+SHARED_LOCK_ENV = "WIKIMEDIA_LOCK_FILE"
+#: The least time between the starts of any two requests of any client sharing the lock.
+SHARED_GAP = 0.35
 
 #: Default caps for one working session. Raise them only with the maintainer's approval.
 DEFAULT_CAPS = {"analytics": 3000, "wikidata": 500}
@@ -165,8 +199,78 @@ class Budget:
             self.bytes_used += nbytes
 
 
+def default_shared_lock_file(
+    environ: dict[str, str] | None = None, platform: str | None = None
+) -> Path:
+    """The shared lock file: ``$WIKIMEDIA_LOCK_FILE``, or one in the user's cache folder."""
+    env = os.environ if environ is None else environ
+    if env.get(SHARED_LOCK_ENV):
+        return Path(env[SHARED_LOCK_ENV]).expanduser()
+    plat = sys.platform if platform is None else platform
+    if plat == "darwin":
+        cache = Path.home() / "Library" / "Caches"
+    elif env.get("XDG_CACHE_HOME"):
+        cache = Path(env["XDG_CACHE_HOME"]).expanduser()
+    else:
+        cache = Path.home() / ".cache"
+    return cache / "wikimedia-clients" / "request.lock"
+
+
+class SharedLock:
+    """The shared Wikimedia lock: one request at a time, :data:`SHARED_GAP` apart, across every
+    process on the machine that uses the same file (see the module's docstring)."""
+
+    def __init__(
+        self,
+        path: Path | str | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        wall: Callable[[], float] = time.time,
+    ) -> None:
+        self.path = Path(path) if path is not None else default_shared_lock_file()
+        self.sleep = sleep
+        self.wall = wall
+
+    @staticmethod
+    def next_allowed(fh: IO[str]) -> float:
+        """The Unix time the file names (0 when it is empty or unreadable)."""
+        fh.seek(0)
+        try:
+            return float(fh.read().strip() or 0)
+        except ValueError:
+            return 0.0
+
+    @contextlib.contextmanager
+    def turn(self) -> Iterator[float]:
+        """Hold the lock for one request; yields the Unix time the request may start."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.path.open("a+", encoding="utf-8") as fh:
+            if fcntl is not None:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            try:
+                wait = self.next_allowed(fh) - self.wall()
+                if wait > 0:
+                    self.sleep(wait)
+                start = self.wall()
+                try:
+                    yield start
+                finally:
+                    # The next request of any client may start SHARED_GAP after this one did,
+                    # and not before this one's answer came.
+                    fh.seek(0)
+                    fh.truncate()
+                    fh.write(f"{max(start + SHARED_GAP, self.wall()):.3f}")
+                    fh.flush()
+            finally:
+                if fcntl is not None:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+
+
 class WikimediaClient:
-    """A sequential HTTP client for Wikimedia hosts. Pass a fake ``session`` in tests."""
+    """A sequential HTTP client for Wikimedia hosts. Pass a fake ``session`` in tests.
+
+    With ``shared`` (a :class:`SharedLock`), every request also waits its turn in the shared
+    Wikimedia lock; the commands always pass it. Tests leave it out unless they test it.
+    """
 
     def __init__(
         self,
@@ -180,7 +284,9 @@ class WikimediaClient:
         min_interval: float = 0.0,
         monotonic: Callable[[], float] = time.monotonic,
         clock: Callable[[], str] = now_utc,
+        shared: SharedLock | None = None,
     ) -> None:
+        self.shared = shared
         self.log = log
         self.budget = budget or Budget()
         self.session = session if session is not None else requests.Session()
@@ -229,14 +335,21 @@ class WikimediaClient:
             when = self.clock()
             self.last_when = when
             try:
-                resp = self.session.request(
-                    method,
-                    url,
-                    params=params,
-                    headers=self._headers(encoding),
-                    timeout=self.timeout,
-                    stream=stream,
-                )
+                with self.shared.turn() if self.shared else contextlib.nullcontext():
+                    if self.shared is not None:
+                        # This client's own pace counts from when the request really starts.
+                        self._last_start = self.monotonic()
+                    # The request's time is when it starts, after its turn in the shared lock.
+                    when = self.clock()
+                    self.last_when = when
+                    resp = self.session.request(
+                        method,
+                        url,
+                        params=params,
+                        headers=self._headers(encoding),
+                        timeout=self.timeout,
+                        stream=stream,
+                    )
             except (requests.ConnectionError, requests.Timeout) as exc:
                 # A network failure or a timeout: logged with status 0, then backed off.
                 self.log.append(method, url, 0, 0, when)

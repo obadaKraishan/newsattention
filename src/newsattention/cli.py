@@ -9,7 +9,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from newsattention import __version__, dpviews, lock
-from newsattention.client import DEFAULT_CAPS, Budget, UsageLog, WikimediaClient
+from newsattention.client import DEFAULT_CAPS, Budget, SharedLock, UsageLog, WikimediaClient
 from newsattention.validate import validate_file
 
 DEFAULT_LOG = Path("data/usage_log.csv")
@@ -28,7 +28,7 @@ def _client(log: Path, since: str | None, max_bytes: int, command: str) -> Wikim
     usage = UsageLog(log)
     start = since or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     budget = Budget.from_log(usage.rows(), start, dict(DEFAULT_CAPS), max_bytes)
-    return WikimediaClient(usage, budget, min_interval=MIN_INTERVAL)
+    return WikimediaClient(usage, budget, min_interval=MIN_INTERVAL, shared=SharedLock())
 
 
 def cmd_validate(args: argparse.Namespace) -> int:

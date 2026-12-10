@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from newsattention import backfill, lock
-from newsattention.client import Budget, UsageLog, WikimediaClient
+from newsattention.client import Budget, SharedLock, UsageLog, WikimediaClient
 
 DEFAULT_STORE = Path("data/interim/store")
 DEFAULT_RAW = Path("data/raw")
@@ -32,7 +32,9 @@ def make_client(args: argparse.Namespace) -> WikimediaClient:
     """A client whose caps count every request in the log since ``--since``.
 
     It first takes the Wikimedia lock (one command at a time on this machine, whatever the
-    host); a second command refuses with a plain message, or waits with ``--wait``.
+    host); a second command refuses with a plain message, or waits with ``--wait``. Every
+    request then also takes its turn in the shared Wikimedia lock (:class:`SharedLock`), which
+    other projects' clients use too.
     """
     try:
         lock.hold(command_name(args), wait=getattr(args, "wait", False))
@@ -47,7 +49,7 @@ def make_client(args: argparse.Namespace) -> WikimediaClient:
             caps[family] = cap
     groups = {"mediawiki": (("action", "wikidata"), args.cap_mediawiki)}
     budget = Budget.from_log(usage.rows(), since, caps, args.max_bytes, groups)
-    return WikimediaClient(usage, budget, min_interval=args.min_interval)
+    return WikimediaClient(usage, budget, min_interval=args.min_interval, shared=SharedLock())
 
 
 def store_of(args: argparse.Namespace) -> backfill.Store:
