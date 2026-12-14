@@ -6,7 +6,8 @@ carried over), checks it, and opens a pull request on the dataset. These command
 it needs between those steps, in counts only:
 
 - ``next-version``: the next weekly version after the dataset's current one (a patch version:
-  0.2.0, then 0.2.1, 0.2.2 and on);
+  0.2.0, then 0.2.1, 0.2.2 and on); refused while a refetch with a stored call waits for its
+  release (:func:`newsattention.refetch.check_version`), so the job stops at its version step;
 - ``missing``: the country files still missing, both those the daily update asks for again (the
   last :data:`daily.RETRY_MISSING_DAYS` days) and those it no longer asks for;
 - ``summary``: the run's requests and bytes by kind (from the request log since the run
@@ -22,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -176,7 +178,15 @@ def _read_json(path: Path | None) -> dict[str, Any] | None:
 
 
 def cmd_next_version(args: argparse.Namespace) -> int:
-    print(next_version(args.current))
+    from newsattention import refetch
+
+    version = next_version(args.current)
+    try:
+        refetch.check_version(backfill.Store(args.store, args.raw), version)
+    except refetch.Refused as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    print(version)
     return 0
 
 
@@ -212,6 +222,8 @@ def register(sub: Any) -> None:
 
     nv = wsub.add_parser("next-version", help="the next weekly version after CURRENT")
     nv.add_argument("current")
+    nv.add_argument("--store", type=Path, default=DEFAULT_STORE)
+    nv.add_argument("--raw", type=Path, default=DEFAULT_RAW)
     nv.set_defaults(func=cmd_next_version)
 
     ms = wsub.add_parser("missing", help="the country files still missing (JSON)")

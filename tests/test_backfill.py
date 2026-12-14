@@ -463,7 +463,9 @@ def test_api_backfill_chunks_and_resumes(make_client, store):
     out = backfill.api_backfill(
         client, store, plan, date(2025, 1, 1), date(2025, 1, 31), chunk=2, say=lambda m: None
     )
+    stopped = out.pop("stopped")
     assert out == {"calls": 3, "ok": 1, "no_views": 1, "errors": 1}
+    assert stopped.startswith("The analytics call cap (3) is reached")
     progress = json.loads((store.root / "api" / "progress.json").read_text())
     assert progress["next"] == 3
     client2, _ = make_client(handler)

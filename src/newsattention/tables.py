@@ -15,7 +15,7 @@
 from __future__ import annotations
 
 import json
-from collections import defaultdict
+from collections import defaultdict, deque
 from collections.abc import Callable, Iterable
 from datetime import date, timedelta
 from pathlib import Path
@@ -244,13 +244,53 @@ class SeriesBank:
         chunks: Iterable[Path],
         plan: list[dict[str, Any]],
         covered: dict[tuple[str, str], tuple[date, date]] | None = None,
+        statuses: Iterable[dict[str, Any]] = (),
     ) -> None:
-        """Read the raw chunks; ``covered`` (from :func:`backfill.coverage`) bounds each series."""
+        """Read the raw chunks; ``covered`` (from :func:`backfill.coverage`) bounds each series.
+
+        Calls are read in plan order, and a later call replaces the days it asked for: a
+        follow-up under the current title, and any call through an old title or a redirect title
+        (one array per title, so two calls over the same days count them once). ``statuses``
+        (the status lines) name the calls answered with no views at all, which have no rows in
+        the chunks: such a call sets the days it asked for to zero when it follows an earlier
+        call of the same series and title; a first call with no views adds nothing, as before.
+        """
         self.covered = dict(covered or {})
-        old: dict[tuple[str, str], list[tuple[int, int, np.ndarray]]] = defaultdict(list)
-        # Views through a title that now redirects to the page, per (series, title); a later
-        # call replaces the days it asked for, so overlapping calls never count a day twice.
+        last_status: dict[int, str] = {}
+        for row in statuses:
+            last_status[int(row["plan_index"])] = str(row.get("status", ""))
+        empty = deque(sorted(j for j, s in last_status.items() if s.startswith("no views")))
+        # Views through an old title of a moved page, and through a title that now redirects
+        # to the page, one array per (series, title).
+        old: dict[tuple[tuple[str, str], str], np.ndarray] = {}
+        old_last: dict[tuple[str, str], int] = {}
         redirects: dict[tuple[tuple[str, str], str], np.ndarray] = {}
+
+        def span(item: dict[str, Any]) -> tuple[int, int]:
+            first = self.index(date.fromisoformat(item["span_start"]))
+            return first, self.index(date.fromisoformat(item["span_end"]))
+
+        def apply(j: int, arr: np.ndarray | None) -> None:
+            """One call: ``arr`` holds its rows, or is None for an answer with no views."""
+            item = plan[j]
+            key = (backfill.series_id(item["qid"], item.get("page_id")), item["project"])
+            if item["kind"] in ("old_title", "redirect"):
+                bank = old if item["kind"] == "old_title" else redirects
+                line = (key, item["title"])
+                if arr is None and line not in bank:
+                    return
+                first, last = span(item)
+                target = bank.setdefault(line, np.zeros(self.n, dtype=np.int64))
+                target[first : last + 1] = 0 if arr is None else arr[first : last + 1]
+                if item["kind"] == "old_title":
+                    old_last[key] = max(old_last.get(key, last), last)
+            elif item.get("span_start") and key in self.series:
+                # A follow-up call: it updates only the days it asked for.
+                first, last = span(item)
+                self.series[key][first : last + 1] = 0 if arr is None else arr[first : last + 1]
+            elif arr is not None:
+                self.series[key] = arr
+
         for path in chunks:
             table = pq.read_table(path)
             if table.num_rows == 0:
@@ -259,37 +299,29 @@ class SeriesBank:
             days = np.array([(d - self.start).days for d in table["date"].to_pylist()])
             views = table["views"].to_numpy()
             for j in np.unique(idx):
-                item = plan[int(j)]
-                key = (backfill.series_id(item["qid"], item.get("page_id")), item["project"])
+                while empty and empty[0] <= j:
+                    e = empty.popleft()
+                    if e != j:  # a call with rows is never one with no views
+                        apply(e, None)
                 sel = idx == j
                 arr = np.zeros(self.n, dtype=np.int64)
                 arr[days[sel]] = views[sel]
-                if item["kind"] == "old_title":
-                    first = self.index(date.fromisoformat(item["span_start"]))
-                    last = self.index(date.fromisoformat(item["span_end"]))
-                    old[key].append((first, last, arr))
-                elif item["kind"] == "redirect":
-                    first = self.index(date.fromisoformat(item["span_start"]))
-                    last = self.index(date.fromisoformat(item["span_end"]))
-                    red = redirects.setdefault(
-                        (key, item["title"]), np.zeros(self.n, dtype=np.int64)
-                    )
-                    red[first : last + 1] = arr[first : last + 1]
-                elif item.get("span_start") and key in self.series:
-                    # A follow-up call: it updates only the days it asked for.
-                    first = self.index(date.fromisoformat(item["span_start"]))
-                    last = self.index(date.fromisoformat(item["span_end"]))
-                    self.series[key][first : last + 1] = arr[first : last + 1]
-                else:
-                    self.series[key] = arr
-        for key, spans in old.items():
+                apply(int(j), arr)
+        while empty:
+            apply(empty.popleft(), None)
+        titles: dict[tuple[str, str], list[np.ndarray]] = defaultdict(list)
+        for (key, _title), arr in old.items():
+            titles[key].append(arr)
+        for key, arrays in titles.items():
             if key not in self.series:
                 continue
             cur = self.series[key]
-            first_current = max(last for _, last, _ in spans)
+            # Before the last move the page's views are under its old titles; from the day of
+            # that move on, under its current title (the day of a move adds both).
+            first_current = old_last[key]
             joined = np.zeros(self.n, dtype=np.int64)
-            for first, last, arr in spans:
-                joined[first : last + 1] += arr[first : last + 1]
+            for arr in arrays:
+                joined += arr
             joined[first_current:] += cur[first_current:]
             self.series[key] = joined
             self.joined.add(key)

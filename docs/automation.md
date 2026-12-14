@@ -23,13 +23,20 @@ Monday therefore covers the days up to Sunday.
    pull requests on it, nothing else), and no pull request may be open on the dataset.
 2. **The previous version.** The version named by the `manifest.json` on the dataset's `main`
    branch (read signed out), and its pack, kept locally, checked against `main` file by file by
-   SHA-256. The next version is its patch number plus one (0.2.1, 0.2.2, and on).
+   SHA-256. The next version is its patch number plus one (0.2.1, 0.2.2, and on). While a
+   refetch is in the store and its release is not built (see "A refetch" below), no patch
+   version is built: the job stops here, with "a refetch is in the store: build 0.3.0 by hand
+   first" in its log.
 3. **`newsattention daily`** brings the store up to the day before: the portal's day pages from
    the day after the last one read, the re-reads due 7 and 30 days after a day, new linked
    titles, the English move log, the country files (and, for at least 14 days, any file that
    was missing or empty), and the language views (new items over the whole span; follow-ups
    at days 1, 7 and 28 in English and at day 27 in the other languages). Every request goes
-   through the project's client (User-Agent, backoff, `maxlag`, the request log). Caps for one
+   through the project's client (User-Agent, backoff, `maxlag`, the request log) and takes its
+   turn in the shared Wikimedia lock, which other clients on the computer use too (see "The
+   shared lock" below). Before its first request, `daily` refuses to start (exit code 78) while
+   an earlier run's day-check stop is not repaired, or while a refetch slice left calls planned
+   and not sent; its message gives the command that repairs it. Caps for one
    run: 10,000 Analytics API calls, 1 GB of downloaded files and 500 Wikidata calls, with 0.8 s
    between requests. A day of news takes about 650 Analytics calls and one country file of
    about 17 MB, so a week takes about 4,500 calls and 120 MB, and the caps leave room for two
@@ -97,9 +104,50 @@ fewer than one call in ten within a tenth of the run, and never for eleven calls
 
 After a stop, the message names the first call that returned the day. The calls before it can
 be recorded as made too early with `newsattention api-unpublished --from I --to J --day D` (it
-records a range only when none of its calls returned the day), and the next `daily` reads the
-day again for them. A later `daily` judges its own calls only, so a stop that is not repaired
-leaves those calls counted as fetched.
+records a range only when none of its calls returned the day), and the follow-ups read the day
+again for them. `newsattention api-unpublished --from I --to J --day D --partial` records a
+range in which some calls returned the day, such as the whole run: every call of it then counts
+as fetched up to the day before, and the follow-ups read the day again for all of them. This is
+the only repair when the first call of the run returned the day.
+
+The stop is remembered (`api/day_stops.jsonl` in the store). A later `daily` judges its own
+calls only, so it refuses to start (exit code 78, with the repair in its message) until records
+for that day cover the calls made before the first one that returned it, or the whole run.
+
+### The shared lock
+Every request of the project's client, and of other Wikimedia clients on the same computer
+that follow the same protocol, takes its turn in one lock file (`WIKIMEDIA_LOCK_FILE`, by
+default `~/Library/Caches/wikimedia-clients/request.lock` on macOS): an exclusive `flock`, a
+wait until the time the file names, the request, then the time 0.35 s after the request's start
+written for the next one. Together the clients stay one request at a time and at most about 171
+a minute. A client's own slower pace (the weekly run's 0.8 s, a refetch's `--rate`) spaces its
+own requests only and is never written into the file. The project's own command lock (one
+newsattention command at a time) stays as it was.
+
+### A refetch
+Wikimedia re-ran its bot detection over 2026-06-20 to 2026-10-27 in the per-article data the
+Analytics API serves, and loaded the new values while the store was first filled (13 and 14
+November 2026). A **refetch** asks again for such days. `newsattention refetch plan` reads the
+store alone and plans one call per series under its current title, per old title and per
+redirect title whose stored days in the window come, for at least one day, from a call made
+before 2026-11-23 15:23 UTC (when the API held all of the re-run); each call asks only for the
+days from the first such day to the last. A call's time is the time its raw chunk file was
+written. With `--dry-run` it only counts: calls by kind and group, days, and hours at 60 and
+120 calls a minute. Without it, the plan is written once to `api/refetch/<name>/` in the store.
+
+`newsattention refetch run --max-calls N --until TIME --rate R` sends the planned calls in
+slices. Each batch, at most one chunk, is added to the usual plan just before it is sent, so the
+new answers are follow-ups: a later answer replaces the days it asked for, and the stored
+answers stay as they are. A slice stops between two calls (at its end time, when a weekly job's
+window begins, on a stop signal, at a cap) with every call made so far written, and the next
+slice starts where it stopped. It refuses to run on Mondays from 10:30 to 13:00 and Tuesdays
+from 10:00 to 13:00 Central (the weekly jobs that call Wikimedia), and while another
+newsattention command holds the command lock. `newsattention refetch status` gives the counts.
+
+Once a refetch call is stored, `weekly next-version` and `release build` refuse every version
+under the refetch's release (0.3.0 for the bot-detection re-run): the next version is built by
+hand, so that no weekly patch version mixes days read again with days read before. Building
+0.3.0 is allowed, and the weekly versions go on from it.
 
 ## Versions and where they go
 | Where | Cadence | What |
