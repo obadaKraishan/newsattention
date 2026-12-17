@@ -6,6 +6,23 @@ Release 0.1.0 is the dataset as published on 2026-11-24 (Hugging Face `obadakr/n
 tag `v0.1.0`; the card as updated the same day); release 0.2.0, the version the data paper
 describes, as published on 2026-11-30 (tag `v0.2.0`). The 0.2.0 sections come first.
 
+**Release 0.3.0 (2026-12-17) corrects the views by language edition** that 0.1.0 and 0.2.0 held
+(see [corrections](corrections.md)), so section 5 below is to be read with its figures. The same
+computation on release 0.3.0 is in [`paper-facts-0.3.0.json`](paper-facts-0.3.0.json); it also
+covers two more weeks of events, through 2026-12-13 (its section 8 counts the update of
+2026-12-14 that read those days). Version 0.2.3 holds the same days without the corrections, so
+the last two columns show what the corrections alone change:
+
+| English event pages | 0.2.0 | 0.2.3 | 0.3.0 |
+|---|---:|---:|---:|
+| `lift_day0`, median | 1.2000 | 1.2004 | 1.2013 |
+| `lift_day0` of 2 or more | 30.26% | 30.28% | 30.40% |
+| `lift_day1`, median | 1.3124 | 1.3125 | 1.3120 |
+| `lift_day1` of 2 or more | 34.48% | 34.48% | 34.50% |
+| Each event's highest lift, median | 6.81 | 6.82 | 6.84 |
+| Half-life, median days where observed | 2 | 2 | 2 |
+| Half-life censored, share of pages with a peak | 33.40% | 33.26% | 33.18% |
+
 ## Release 0.2.0: how these figures were made
 Release 0.2.0 is the version the data paper describes, published on 2026-11-30 (Hugging Face
 `obadakr/newsattention`, tag `v0.2.0` on commit `46d6b8b4`; Kaggle version 2; Zenodo DOI

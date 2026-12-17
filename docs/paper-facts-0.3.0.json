@@ -1,0 +1,661 @@
+{
+  "release": {
+    "version": "0.3.0",
+    "built_at": "2026-12-17T14:20:27Z",
+    "manifest_sha256": "2bf17128c4072bc2f926d3b266d5048e986bd99ff48b4b272c6f65fc4a793301",
+    "code": {
+      "version": "0.3.0.dev0",
+      "commit": "75efb660b828c7c7f28f10a91dc05d00dc62b0de",
+      "repository": "https://github.com/obadaKraishan/newsattention"
+    }
+  },
+  "computed_at": "2026-12-17T14:27:19Z",
+  "percentiles": "numpy default: linear interpolation between the closest ranks",
+  "1_coverage": {
+    "event_days": 1407,
+    "first_event_day": "2023-02-06",
+    "last_event_day": "2026-12-13",
+    "views_from": "2023-01-09",
+    "views_to": "2026-12-13",
+    "events": 22337,
+    "items": 34130,
+    "articles_without_item": 2,
+    "moved_pages": 5073,
+    "languages": 198,
+    "countries": 242,
+    "sources_read": {
+      "portal": {
+        "first": "2026-11-13",
+        "last": "2026-12-14"
+      },
+      "mediawiki_api": {
+        "first": "2026-11-13",
+        "last": "2026-12-14"
+      },
+      "analytics_api": {
+        "first": "2026-11-13",
+        "last": "2026-12-16"
+      },
+      "country_files": {
+        "first": "2026-11-13",
+        "last": "2026-12-14"
+      }
+    }
+  },
+  "1_tables": {
+    "events": {
+      "files": 47,
+      "rows": 22337,
+      "bytes": 2481754,
+      "license": "CC-BY-SA-4.0"
+    },
+    "event_pages": {
+      "files": 47,
+      "rows": 132049,
+      "bytes": 2483682,
+      "license": "CC0-1.0"
+    },
+    "pages": {
+      "files": 1,
+      "rows": 34132,
+      "bytes": 1006096,
+      "license": "CC0-1.0"
+    },
+    "views_api": {
+      "files": 48,
+      "rows": 142582802,
+      "bytes": 238027437,
+      "license": "CC0-1.0"
+    },
+    "series": {
+      "files": 1,
+      "rows": 113728,
+      "bytes": 374296,
+      "license": "CC0-1.0"
+    },
+    "views_dp": {
+      "files": 47,
+      "rows": 59181053,
+      "bytes": 358112687,
+      "license": "CC0-1.0"
+    },
+    "attention": {
+      "files": 47,
+      "rows": 17429310,
+      "bytes": 112185304,
+      "license": "CC0-1.0"
+    },
+    "attention_summary": {
+      "files": 47,
+      "rows": 609725,
+      "bytes": 18121611,
+      "license": "CC0-1.0"
+    },
+    "country_status": {
+      "files": 47,
+      "rows": 4002716,
+      "bytes": 23248219,
+      "license": "CC0-1.0"
+    },
+    "all": {
+      "files": 332,
+      "rows": 224107852,
+      "bytes": 756041086
+    }
+  },
+  "1_layer": {
+    "files": {
+      "00_start_here_events.csv": {
+        "rows": 22337,
+        "bytes": 10760716
+      },
+      "00_start_here_events.xlsx": {
+        "rows": 22337,
+        "bytes": 5025528
+      },
+      "codebook.csv": {
+        "rows": 118,
+        "bytes": 16448
+      },
+      "csv/events/events-2023.csv.gz": {
+        "rows": 4304,
+        "bytes": 401228
+      },
+      "csv/events/events-2024.csv.gz": {
+        "rows": 5314,
+        "bytes": 488172
+      },
+      "csv/events/events-2025.csv.gz": {
+        "rows": 5455,
+        "bytes": 546599
+      },
+      "csv/events/events-2026.csv.gz": {
+        "rows": 7264,
+        "bytes": 723428
+      },
+      "csv/event_pages/event_pages-2023.csv.gz": {
+        "rows": 23794,
+        "bytes": 457044
+      },
+      "csv/event_pages/event_pages-2024.csv.gz": {
+        "rows": 29112,
+        "bytes": 541046
+      },
+      "csv/event_pages/event_pages-2025.csv.gz": {
+        "rows": 32750,
+        "bytes": 629611
+      },
+      "csv/event_pages/event_pages-2026.csv.gz": {
+        "rows": 46393,
+        "bytes": 870890
+      },
+      "csv/pages.csv.gz": {
+        "rows": 34132,
+        "bytes": 828666
+      },
+      "csv/series.csv.gz": {
+        "rows": 113728,
+        "bytes": 412718
+      },
+      "csv/attention/attention-2023.csv.gz": {
+        "rows": 3268706,
+        "bytes": 39303005
+      },
+      "csv/attention/attention-2024.csv.gz": {
+        "rows": 4062204,
+        "bytes": 49680449
+      },
+      "csv/attention/attention-2025.csv.gz": {
+        "rows": 4353683,
+        "bytes": 52612846
+      },
+      "csv/attention/attention-2026.csv.gz": {
+        "rows": 5744717,
+        "bytes": 68621533
+      },
+      "csv/attention_summary/attention_summary-2023.csv.gz": {
+        "rows": 112714,
+        "bytes": 3546426
+      },
+      "csv/attention_summary/attention_summary-2024.csv.gz": {
+        "rows": 140076,
+        "bytes": 4446508
+      },
+      "csv/attention_summary/attention_summary-2025.csv.gz": {
+        "rows": 150127,
+        "bytes": 4839428
+      },
+      "csv/attention_summary/attention_summary-2026.csv.gz": {
+        "rows": 206808,
+        "bytes": 6266296
+      },
+      "csv/country_status/country_status-2023.csv.gz": {
+        "rows": 951950,
+        "bytes": 10363163
+      },
+      "csv/country_status/country_status-2024.csv.gz": {
+        "rows": 1048567,
+        "bytes": 11670494
+      },
+      "csv/country_status/country_status-2025.csv.gz": {
+        "rows": 849576,
+        "bytes": 9538730
+      },
+      "csv/country_status/country_status-2026.csv.gz": {
+        "rows": 1152623,
+        "bytes": 12376055
+      }
+    },
+    "csv_left_out": null,
+    "bytes": 294967027
+  },
+  "2_events": {
+    "by_month": {
+      "2023-02": 203,
+      "2023-03": 283,
+      "2023-04": 323,
+      "2023-05": 316,
+      "2023-06": 351,
+      "2023-07": 475,
+      "2023-08": 495,
+      "2023-09": 342,
+      "2023-10": 605,
+      "2023-11": 523,
+      "2023-12": 388,
+      "2024-01": 317,
+      "2024-02": 266,
+      "2024-03": 308,
+      "2024-04": 327,
+      "2024-05": 507,
+      "2024-06": 488,
+      "2024-07": 553,
+      "2024-08": 579,
+      "2024-09": 478,
+      "2024-10": 409,
+      "2024-11": 467,
+      "2024-12": 615,
+      "2025-01": 578,
+      "2025-02": 441,
+      "2025-03": 458,
+      "2025-04": 413,
+      "2025-05": 434,
+      "2025-06": 386,
+      "2025-07": 371,
+      "2025-08": 375,
+      "2025-09": 595,
+      "2025-10": 499,
+      "2025-11": 495,
+      "2025-12": 410,
+      "2026-01": 442,
+      "2026-02": 477,
+      "2026-03": 781,
+      "2026-04": 801,
+      "2026-05": 759,
+      "2026-06": 726,
+      "2026-07": 767,
+      "2026-08": 603,
+      "2026-09": 638,
+      "2026-10": 544,
+      "2026-11": 553,
+      "2026-12": 173
+    },
+    "headings": 15,
+    "headings_kept": [
+      "Armed conflicts and attacks",
+      "Disasters and accidents",
+      "Law and crime",
+      "Politics and elections",
+      "International relations",
+      "Business and economy",
+      "Sports",
+      "Health and environment",
+      "Science and technology",
+      "Arts and culture",
+      "Holidays not aligned to the Gregorian Calendar",
+      "Music"
+    ],
+    "headings_folded_into_other": 3,
+    "by_heading": {
+      "Armed conflicts and attacks": 7451,
+      "Disasters and accidents": 3676,
+      "Law and crime": 3539,
+      "Politics and elections": 2519,
+      "International relations": 1729,
+      "Business and economy": 990,
+      "Sports": 892,
+      "Health and environment": 669,
+      "Science and technology": 490,
+      "Arts and culture": 376,
+      "Holidays not aligned to the Gregorian Calendar": 2,
+      "Music": 1,
+      "other": 3
+    },
+    "by_year_and_heading": {
+      "2023": {
+        "Armed conflicts and attacks": 1414,
+        "Arts and culture": 68,
+        "Business and economy": 192,
+        "Disasters and accidents": 745,
+        "Health and environment": 119,
+        "Holidays not aligned to the Gregorian Calendar": 2,
+        "International relations": 387,
+        "Law and crime": 707,
+        "Politics and elections": 375,
+        "Science and technology": 129,
+        "Sports": 163,
+        "other": 3
+      },
+      "2024": {
+        "Armed conflicts and attacks": 1878,
+        "Arts and culture": 76,
+        "Business and economy": 144,
+        "Disasters and accidents": 855,
+        "Health and environment": 99,
+        "International relations": 356,
+        "Law and crime": 869,
+        "Music": 1,
+        "Politics and elections": 735,
+        "Science and technology": 112,
+        "Sports": 189
+      },
+      "2025": {
+        "Armed conflicts and attacks": 1547,
+        "Arts and culture": 107,
+        "Business and economy": 248,
+        "Disasters and accidents": 981,
+        "Health and environment": 99,
+        "International relations": 514,
+        "Law and crime": 1013,
+        "Politics and elections": 671,
+        "Science and technology": 101,
+        "Sports": 174
+      },
+      "2026": {
+        "Armed conflicts and attacks": 2612,
+        "Arts and culture": 125,
+        "Business and economy": 406,
+        "Disasters and accidents": 1095,
+        "Health and environment": 352,
+        "International relations": 472,
+        "Law and crime": 950,
+        "Politics and elections": 738,
+        "Science and technology": 148,
+        "Sports": 366
+      }
+    }
+  },
+  "3_links": {
+    "links_all": {
+      "n": 22337,
+      "p10": 3.0,
+      "median": 6.0,
+      "p90": 9.0,
+      "mean": 5.9117
+    },
+    "links_in_text": {
+      "n": 22337,
+      "p10": 2.0,
+      "median": 4.0,
+      "p90": 8.0,
+      "mean": 4.7227
+    },
+    "story_links": {
+      "n": 22337,
+      "p10": 0.0,
+      "median": 1.0,
+      "p90": 3.0,
+      "mean": 1.1889
+    },
+    "linked_items": {
+      "n": 22337,
+      "p10": 3.0,
+      "median": 6.0,
+      "p90": 9.0,
+      "mean": 5.9044
+    },
+    "events_with_no_linked_item": 7,
+    "events_with_no_linked_item_share": 0.0003,
+    "events_with_no_link": 6,
+    "link_rows": 132049,
+    "link_rows_in_text": 105492,
+    "link_rows_story": 26557
+  },
+  "4_languages": {
+    "definition": "language editions with an attention_summary row (views fetched) for any of the event's linked items",
+    "editions_per_event": {
+      "n": 22337,
+      "p10": 7.0,
+      "median": 10.0,
+      "p90": 13.0,
+      "mean": 10.0189
+    },
+    "events_with_english_views": 22330,
+    "top10_editions_by_events": [
+      {
+        "project": "en.wikipedia",
+        "events": 22330
+      },
+      {
+        "project": "de.wikipedia",
+        "events": 21857
+      },
+      {
+        "project": "fr.wikipedia",
+        "events": 21491
+      },
+      {
+        "project": "es.wikipedia",
+        "events": 20863
+      },
+      {
+        "project": "ja.wikipedia",
+        "events": 20454
+      },
+      {
+        "project": "it.wikipedia",
+        "events": 17658
+      },
+      {
+        "project": "zh.wikipedia",
+        "events": 14218
+      },
+      {
+        "project": "ru.wikipedia",
+        "events": 12933
+      },
+      {
+        "project": "pl.wikipedia",
+        "events": 11896
+      },
+      {
+        "project": "pt.wikipedia",
+        "events": 7839
+      }
+    ],
+    "editions_seen": 198
+  },
+  "5_attention_english": {
+    "english_event_pages": 131890,
+    "baseline_under_floor_or_missing": 10603,
+    "baseline_under_floor_or_missing_share": 0.0804,
+    "lift_day0": {
+      "n": 121281,
+      "p10": 0.8509,
+      "median": 1.2013,
+      "p90": 11.102,
+      "mean": 12.2851,
+      "share_2_or_more": 0.304,
+      "share_5_or_more": 0.1688,
+      "share_10_or_more": 0.1076
+    },
+    "lift_day1": {
+      "n": 121249,
+      "p10": 0.8701,
+      "median": 1.312,
+      "p90": 12.3897,
+      "mean": 11.2472,
+      "share_2_or_more": 0.345,
+      "share_5_or_more": 0.1866,
+      "share_10_or_more": 0.117
+    },
+    "peak_day": {
+      "with_a_peak": 131875,
+      "day0": 31207,
+      "day1": 29868,
+      "later": 70800
+    },
+    "half_life": {
+      "observed": {
+        "n": 87873,
+        "p10": 1.0,
+        "median": 2.0,
+        "p90": 9.0,
+        "mean": 3.625
+      },
+      "censored": 43760,
+      "censored_share_of_pages_with_a_peak": 0.3318
+    },
+    "event_highest_lift": {
+      "definition": "per event, the highest lift_day0 or lift_day1 over its English links",
+      "n": 22302,
+      "p10": 1.3571,
+      "median": 6.84,
+      "p90": 82.5003,
+      "mean": 62.9337,
+      "events_with_a_lift": 22302,
+      "events_reaching_2_or_more": 17798,
+      "events": 22337
+    },
+    "median_lift_day0_by_year": {
+      "2023": 1.184,
+      "2024": 1.232,
+      "2025": 1.2355,
+      "2026": 1.1719
+    },
+    "median_lift_day0_by_heading": {
+      "Armed conflicts and attacks": 1.1338,
+      "Arts and culture": 1.6342,
+      "Business and economy": 1.1751,
+      "Disasters and accidents": 1.1294,
+      "Health and environment": 1.1185,
+      "Holidays not aligned to the Gregorian Calendar": 38.9187,
+      "International relations": 1.1683,
+      "Law and crime": 1.1598,
+      "Music": 35.4564,
+      "Politics and elections": 1.9353,
+      "Science and technology": 1.3245,
+      "Sports": 2.8585,
+      "other": 0.9886
+    }
+  },
+  "6_countries": {
+    "definition": "an event's widest link: the most countries_day0 over its English links",
+    "widest_link_countries_day0": {
+      "n": 22330,
+      "p10": 7.0,
+      "median": 26.0,
+      "p90": 57.1,
+      "mean": 30.7477
+    },
+    "before_2024_02_15": {
+      "n": 4745,
+      "p10": 7.4,
+      "median": 34.0,
+      "p90": 66.0,
+      "mean": 36.2236
+    },
+    "from_2024_02_15": {
+      "n": 17585,
+      "p10": 7.4,
+      "median": 25.0,
+      "p90": 53.0,
+      "mean": 29.2701
+    },
+    "country_status_by_year": {
+      "2023": {
+        "appeared": {
+          "rows": 153324,
+          "share": 0.1611
+        },
+        "insufficient_files": {
+          "rows": 31063,
+          "share": 0.0326
+        },
+        "not_published": {
+          "rows": 345493,
+          "share": 0.3629
+        },
+        "tracked": {
+          "rows": 234113,
+          "share": 0.2459
+        },
+        "unclear": {
+          "rows": 187957,
+          "share": 0.1974
+        }
+      },
+      "2024": {
+        "appeared": {
+          "rows": 198765,
+          "share": 0.1896
+        },
+        "not_published": {
+          "rows": 391356,
+          "share": 0.3732
+        },
+        "tracked": {
+          "rows": 284307,
+          "share": 0.2711
+        },
+        "unclear": {
+          "rows": 174139,
+          "share": 0.1661
+        }
+      },
+      "2025": {
+        "appeared": {
+          "rows": 162243,
+          "share": 0.191
+        },
+        "not_published": {
+          "rows": 319795,
+          "share": 0.3764
+        },
+        "tracked": {
+          "rows": 233467,
+          "share": 0.2748
+        },
+        "unclear": {
+          "rows": 134071,
+          "share": 0.1578
+        }
+      },
+      "2026": {
+        "appeared": {
+          "rows": 182649,
+          "share": 0.1585
+        },
+        "insufficient_files": {
+          "rows": 2590,
+          "share": 0.0022
+        },
+        "not_published": {
+          "rows": 478880,
+          "share": 0.4155
+        },
+        "tracked": {
+          "rows": 301321,
+          "share": 0.2614
+        },
+        "unclear": {
+          "rows": 187183,
+          "share": 0.1624
+        }
+      }
+    },
+    "events_with_a_published_country_row_on_day0": 22149,
+    "events": 22337
+  },
+  "7_late_edits": {
+    "source": "revisions.jsonl (the store's re-read log; not in the release)",
+    "by_kind": {
+      "reread30": {
+        "added": 2,
+        "days_with_a_new_revision": 5,
+        "reads": 31,
+        "removed": 2,
+        "reworded": 0
+      },
+      "reread7": {
+        "added": 43,
+        "days_with_a_new_revision": 23,
+        "reads": 31,
+        "removed": 9,
+        "reworded": 60
+      }
+    },
+    "id_changes": "not logged apart: the log counts event ids, so an id that changed shows as one event removed and one added. At most min(added, removed) per re-read: reread30 0, reread7 9",
+    "id_changes_upper_bound": {
+      "reread30": 0,
+      "reread7": 9
+    }
+  },
+  "8_cost": {
+    "source": "usage.csv (the request log; not in the release), 2026-12-14T21:11:00Z to 2026-12-14T22:13:00Z",
+    "calls": {
+      "action_api": 29,
+      "analytics": 3851,
+      "country_files": 21
+    },
+    "bytes": {
+      "action_api": 945544,
+      "analytics": 46209286,
+      "country_files": 115277761
+    },
+    "bytes_all": 162432591,
+    "minutes_first_to_last_request": 60.2,
+    "not_200": {
+      "analytics 404": 1
+    }
+  }
+}
