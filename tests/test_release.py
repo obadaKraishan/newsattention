@@ -789,8 +789,7 @@ def test_check_fails_when_a_correction_is_missing_from_the_card_or_the_manifest(
 def test_the_corrections_of_0_3_0_name_every_version_that_held_them(tmp_path: Path):
     made = release.corrections("0.3.0")
     assert len(made) == 2 and release.corrections("0.3.1") == []
-    assert release.corrections("0.3.1", earlier=True) == made
-    assert release.corrections("0.2.3", earlier=True) == []
+    assert release.corrections("0.3.1", earlier=True)[1:] == made
     for c in made:
         assert c.held_by == ("0.1.0", "0.2.0", "0.2.1", "0.2.2", "0.2.3")
         assert "Use 0.3.0 or a later version" in c.text
@@ -841,3 +840,64 @@ def test_the_corrections_of_0_3_0_name_every_version_that_held_them(tmp_path: Pa
             assert f"{n:,}" in text
     for n in (changed["series_days_changed"], changed["series_changed"], twice["views_lower_by"]):
         assert f"{n:,}" in log
+
+
+def test_the_zero_day_of_0_2_1_comes_first_and_older_packs_need_no_list(tmp_path: Path):
+    (first,) = release.corrections("0.2.2")
+    assert release.CORRECTIONS[0] is first and first.held_by == ("0.2.1",)
+    dates = [c.version for c in release.CORRECTIONS]
+    assert dates == sorted(dates)
+    make_tables(tmp_path)
+    # 0.2.2 and 0.2.3 were published before the list existed: no section, none asked for.
+    for version in ("0.2.2", "0.2.3"):
+        pack = _build(tmp_path, version, version)
+        assert "\n## Corrections\n" not in (pack / "README.md").read_text()
+        assert manifest_of(pack)["corrections"] == [] and release.check_pack(pack) == []
+    later = _build(tmp_path, "0.3.1", "later")
+    card = (later / "README.md").read_text()
+    places = [card.index(c.text) for c in release.CORRECTIONS]
+    assert len(places) == 3 and places == sorted(places)
+    assert "Corrected in 0.2.2; held by 0.2.1. That version was built before" in card
+    # The card, the log and the tracked counts say the same.
+    docs = Path(__file__).parent.parent / "docs"
+    counts = json.loads((docs / "corrections-0.2.2.json").read_text())
+    series, summary = counts["series"], counts["attention_summary"]
+    assert series["english"] + series["other_editions"] == series["that_end_on_the_day"]
+    fixed = series["in_0.2.2"]
+    assert fixed["read_again"] + fixed["end_before_the_day"] == series["that_end_on_the_day"]
+    numbers = (
+        series["that_end_on_the_day"],
+        counts["attention"]["rows_with_0_views"],
+        summary["rows_changed"],
+        summary["events"],
+        summary["half_life_ends_on_the_day"]["rows"],
+        counts["start_here"]["events_changed"],
+    )
+    log = (docs / "corrections.md").read_text()
+    assert first.name.rstrip(".") in log
+    for n in numbers:
+        assert f"{n:,}" in first.text and f"{n:,}" in log
+    for n in (series["english"], series["other_editions"], *fixed.values()):
+        assert str(n) in first.text or n == fixed["read_again_with_views"]
+
+
+def test_the_kaggle_description_carries_the_corrections_and_stays_under_the_limit(tmp_path: Path):
+    make_tables(tmp_path)
+    pack, kaggle = _build(tmp_path, "0.3.1", "pack"), tmp_path / "kaggle"
+    release.build_kaggle(pack, kaggle)
+    assert release.check_kaggle(kaggle, pack) == []
+    path = kaggle / "dataset-metadata.json"
+    meta = json.loads(path.read_text())
+    section = release.corrections_section("0.3.1")
+    assert section + "## Licenses\n" in meta["description"]
+    assert len(meta["description"]) <= release.KAGGLE_MAX_DESCRIPTION
+    without = meta | {"description": meta["description"].replace(section, "")}
+    problems = release.kaggle_metadata_problems(without, "0.3.1")
+    assert any("the section 'Corrections' is missing" in p for p in problems)
+    long = meta | {"description": meta["description"] + "x" * release.KAGGLE_MAX_DESCRIPTION}
+    problems = release.kaggle_metadata_problems(long, "0.3.1")
+    assert any("characters, more than 20,000" in p for p in problems)
+    # A version before the list existed has no section, and none is asked for.
+    old, old_kaggle = _build(tmp_path, "0.2.3", "old"), tmp_path / "old-kaggle"
+    release.build_kaggle(old, old_kaggle)
+    assert release.check_kaggle(old_kaggle, old) == []

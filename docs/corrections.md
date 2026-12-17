@@ -40,14 +40,16 @@ an article that should not be listed). Each request is answered within 14 days.
 another file). The file starts with its header only.
 
 ## Corrections made
-Corrections of values that released versions held, from version 0.3.0 on. Each is written once in
-the code (`release.CORRECTIONS`): the card of that version and of every later one lists it in
-its section "Corrections", the version's `manifest.json` names it, and `release check` fails when
-either does not. Use the latest version; earlier ones stay in the dataset's file history, to
-reproduce past work.
+Corrections of values that released versions held, oldest first. Each is written once in the code
+(`release.CORRECTIONS`). From version 0.3.0 on, a version's card lists every correction up to it
+in its section "Corrections", its `manifest.json` names the ones it carries, and `release check`
+fails when either does not. The first one below was made before the list existed, so the card
+names it from 0.3.1 on. Use the latest version; earlier ones stay in the dataset's file
+history, to reproduce past work.
 
 | Version | Correction | Held by | What changed | Counts |
 |---|---|---|---|---|
+| 0.2.2 | 2026-11-30 read as a day without views: 0.2.1 was built before the Analytics API had published that day | 0.2.1 | 660 series ended on the day with no views; 2,403 `attention` rows and the 2,403 `attention_summary` rows of the same 386 events, 1,449 of them with a half-life that ends on it; the start-here summaries of 62 events | [corrections-0.2.2.json](corrections-0.2.2.json) |
 | 0.3.0 | Wikimedia's re-run of its bot detection, 2026-06-20 to 2026-10-27: the daily views by article were read again after Wikimedia replaced them | 0.1.0, 0.2.0, 0.2.1, 0.2.2, 0.2.3 | 7,941,046 daily counts of 112,597 series (the total over those days 0.2% higher); 2,030,917 `attention` and 85,973 `attention_summary` rows, for events from 2026-06-07 to 2026-11-24 | [corrections-0.3.0.json](corrections-0.3.0.json) |
 | 0.3.0 | Views under an old title counted twice, where a renamed article's old title had been asked twice for the same days | 0.1.0, 0.2.0, 0.2.1, 0.2.2, 0.2.3 | 607 daily counts of 478 English series, all lower (36,304,090 views; in 0.1.0, 605 counts of 477 series); 3,043 `attention` and 973 `attention_summary` rows | [corrections-0.3.0.json](corrections-0.3.0.json) |
 

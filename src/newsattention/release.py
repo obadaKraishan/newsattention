@@ -193,9 +193,26 @@ class Correction:
     text: str
 
 
-#: Every correction, named once here: the card and the manifest both read this list.
-#: docs/corrections.md logs them, and docs/corrections-VERSION.json holds the counts.
+#: The first version whose card and manifest list the corrections.
+CORRECTIONS_LISTED_FROM = "0.3.0"
+#: Every correction, named once here, oldest first: the card and the manifest both read this
+#: list. docs/corrections.md logs them, and docs/corrections-VERSION.json holds the counts.
 CORRECTIONS: tuple[Correction, ...] = (
+    Correction(
+        version="0.2.2",
+        name="2026-11-30 read as a day without views.",
+        held_by=("0.2.1",),
+        text=(
+            "That version was built before Wikimedia's Analytics API had published the counts of "
+            "2026-11-30, and took the day as fetched with no views in 660 series (300 English, "
+            "360 in other editions). No `views_api` row was wrong, but the measures read a zero: "
+            "2,403 `attention` rows show 0 views, and the 2,403 `attention_summary` rows of the "
+            "same event-series pairs (386 events) count the day, 1,449 of them with a half-life "
+            "that ends on it. The start-here summaries of 62 events were wrong with them. 0.2.2 "
+            "read the day again for 653 of the series and ends the other 7 before it. Use 0.3.0 "
+            "or a later version."
+        ),
+    ),
     Correction(
         version="0.3.0",
         name="Wikimedia's re-run of its bot detection, 2026-06-20 to 2026-10-27.",
@@ -252,10 +269,16 @@ def corrections(version: str, earlier: bool = False) -> list[Correction]:
     ]
 
 
+def lists_corrections(version: str) -> bool:
+    """Whether a version's card and manifest list the corrections (from 0.3.0 on)."""
+    return access.version_tuple(version) >= access.version_tuple(CORRECTIONS_LISTED_FROM)
+
+
 def corrections_section(version: str) -> str:
-    """The card's section on every correction up to ``version``; empty when there is none."""
+    """The card's section on every correction up to ``version``; empty when there is none, and
+    for a version before the list existed."""
     made = corrections(version, earlier=True)
-    if not made:
+    if not made or not lists_corrections(version):
         return ""
     parts = [CORRECTIONS_HEADING, CORRECTIONS_INTRO]
     for c in made:
@@ -658,7 +681,9 @@ def build_pack(
             ),
         },
         "removals": {"entries": len(entries), "rows_left_out": dict(removed)},
-        "corrections": [asdict(c) for c in corrections(version)],
+        "corrections": [asdict(c) for c in corrections(version)]
+        if lists_corrections(version)
+        else [],
         "facts": facts,
         "rows": sum(f["rows"] for f in files),
         "bytes": sum(f["bytes"] for f in files),
@@ -1003,7 +1028,7 @@ def check_pack(pack_dir: Path | str, removals: Path | str | None = None) -> list
             problems.append(f"manifest.json: no file of the table {spec.name}.")
     named = [c.get("name") for c in manifest.get("corrections", [])]
     carried = [c.name for c in corrections(manifest.get("version", "0"))]
-    if named != carried:
+    if lists_corrections(manifest.get("version", "0")) and named != carried:
         problems.append(
             f"manifest.json: it lists the corrections {named}; version "
             f"{manifest.get('version')} carries {carried}. Build the pack again."
@@ -1122,6 +1147,8 @@ KAGGLE_KEYWORDS = (
 #: Kaggle's create accepts at most 5 tags ("You have exceeded the max category limit",
 #: 2026-11-24, with six). A metadata update after creation may hold more; the folder keeps 5.
 KAGGLE_MAX_TAGS = 5
+#: Kaggle's longest description, in characters.
+KAGGLE_MAX_DESCRIPTION = 20_000
 KAGGLE_UPDATE_FREQUENCY = "not specified"
 KAGGLE_COVER = "dataset-cover-image.png"
 KAGGLE_SOURCES = (
@@ -1337,6 +1364,15 @@ def kaggle_metadata_problems(meta: Mapping[str, Any], version: str | None = None
     elif version is not None and not citation.opens_with_citation(desc, version):
         out.append(
             "Kaggle description: 'How to cite' does not open with the data set's citation; "
+            "rebuild it with `newsattention release card`."
+        )
+    if len(desc) > KAGGLE_MAX_DESCRIPTION:
+        out.append(
+            f"Kaggle description: {len(desc):,} characters, more than {KAGGLE_MAX_DESCRIPTION:,}."
+        )
+    if version is not None and corrections_section(version) not in desc:
+        out.append(
+            "Kaggle description: the section 'Corrections' is missing or is not the code's list; "
             "rebuild it with `newsattention release card`."
         )
     out += hfpage.tag_problems("Kaggle description", desc)
