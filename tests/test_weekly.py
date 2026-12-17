@@ -117,9 +117,10 @@ def test_the_summary_in_counts_only(tmp_path: Path, capsys):
 
 
 def test_next_version_and_missing_on_the_command_line(tmp_path: Path, capsys):
-    assert cli.main(["weekly", "next-version", "0.2.1"]) == 0
+    # A store of its own: the default one may hold a refetch, which refuses a patch version.
+    where = ["--store", str(tmp_path / "store"), "--raw", str(tmp_path)]
+    assert cli.main(["weekly", "next-version", "0.2.1", *where]) == 0
     assert capsys.readouterr().out.strip() == "0.2.2"
     store_with(tmp_path, [{"day": "2026-12-01", "status": "missing", "bytes": 0}])
-    args = ["weekly", "missing", "--store", str(tmp_path / "store"), "--raw", str(tmp_path)]
-    assert cli.main([*args, "--today", "2026-12-07"]) == 0
+    assert cli.main(["weekly", "missing", *where, "--today", "2026-12-07"]) == 0
     assert json.loads(capsys.readouterr().out)["asked_again"] == ["2026-12-01"]
