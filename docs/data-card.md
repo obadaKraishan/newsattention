@@ -27,7 +27,8 @@ breadth.
   with a mirror of the same tables on Kaggle, updated monthly:
   <https://www.kaggle.com/datasets/obadakraishan/newsattention>
 - **Code and documents (no data table):** Zenodo, DOI 10.5281/zenodo.24487868 (all versions;
-  release 0.2.0: 10.5281/zenodo.24691490; release 0.1.0: 10.5281/zenodo.24487869)
+  release 0.3.0: 10.5281/zenodo.25333465; release 0.2.0: 10.5281/zenodo.24691490; release
+  0.1.0: 10.5281/zenodo.24487869)
 
 ## Uses
 - **Intended:** research on public attention to news: how long attention to an event lasts,

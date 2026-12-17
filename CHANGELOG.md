@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The card's "How to cite", the README, `CITATION.cff` and the data card give release 0.3.0's DOI
+  for the code and documents on Zenodo (10.5281/zenodo.25333465).
+
 ## [0.3.0] - 2026-12-17
 
 Version 0.3.0 holds the same days as version 0.2.3 (22,337 events from 2023-02-06 to 2026-12-13;
