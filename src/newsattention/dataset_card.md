@@ -172,7 +172,7 @@ checked on a new sample before any role is released.
 - **Late edits.** The portal is edited for days after a date; the re-reads at 7 and 30 days
   catch most edits, and the latest reading is the one released.
 
-## Licenses
+{{corrections}}## Licenses
 
 - The counts, the links and every measure (every table but `events`) are under **CC0 1.0**.
 - The event text in `events` is under **CC BY-SA 4.0**: {{credit}} Each event row gives the
@@ -210,13 +210,13 @@ earlier views. A file whose rows did not change is kept byte for byte from the v
 `manifest.json` gives each file's rows hash (`rows_sha256`) and the version that last changed it
 (`changed_in`), and each Parquet file names that version in its metadata.
 
-Minor versions are tagged (`v0.1.0`, `v0.2.0`). The weekly versions (0.2.1, 0.2.2 and on) are
-not: each is a commit in the dataset's history (Files and versions, then History) titled with
-its version and pull request, such as "NewsAttention 0.2.1 (#2)", and its `manifest.json` names
-it. To load a tagged version, give the
-tag: `load_dataset("{{dataset}}", "events", revision="v0.2.0", split="train")`. To pin a weekly
+Minor versions are tagged (`v0.1.0`, `v0.2.0`, `v0.3.0`). The weekly versions (0.2.1 to 0.2.3,
+then 0.3.1 and on) are not: each is a commit in the dataset's history (Files and versions, then
+History) titled with its version and pull request, such as "NewsAttention 0.2.1 (#2)", and its
+`manifest.json` names it. To load a tagged version, give the
+tag: `load_dataset("{{dataset}}", "events", revision="v0.3.0", split="train")`. To pin a weekly
 version, give its commit the same way: `revision="<commit>"`, the full commit id from the
-history.
+history. Versions before 0.3.0 hold values that were corrected since: see "Corrections".
 
 ## Not affiliated
 

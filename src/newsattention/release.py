@@ -31,7 +31,7 @@ import shutil
 import sys
 from collections import Counter
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date, datetime, timezone
 from importlib import resources
 from pathlib import Path
@@ -178,6 +178,90 @@ SIZE_CATEGORIES = (
     (10_000_000_000, "1B<n<10B"),
 )
 DEFAULT_CONFIG = "events"
+
+
+@dataclass(frozen=True)
+class Correction:
+    """A correction of values that released versions held (counts only, never a title or an id)."""
+
+    #: The version that carries the correction: it and every later version hold the new values.
+    version: str
+    name: str
+    #: The released versions that held the old values, oldest first.
+    held_by: tuple[str, ...]
+    #: What was wrong, what changed and which version to use.
+    text: str
+
+
+#: Every correction, named once here: the card and the manifest both read this list.
+#: docs/corrections.md logs them, and docs/corrections-VERSION.json holds the counts.
+CORRECTIONS: tuple[Correction, ...] = (
+    Correction(
+        version="0.3.0",
+        name="Wikimedia's re-run of its bot detection, 2026-06-20 to 2026-10-27.",
+        held_by=("0.1.0", "0.2.0", "0.2.1", "0.2.2", "0.2.3"),
+        text=(
+            "Wikimedia ran its detection of automated traffic again over those days, in the daily "
+            "views by article that its Analytics API serves, and loaded the new counts while this "
+            "dataset was first being filled (13 and 14 November 2026). So most series held the "
+            "older counts for the days from July on. 0.3.0 reads those days again (120,247 calls, "
+            "14 to 16 December 2026). 7,941,046 daily counts in `views_api` change, in 112,597 of "
+            "the 113,728 series: 4,613,665 are lower and 3,327,381 higher. The total over those "
+            "days rises by 0.2% (English 0.3% up, the other editions 0.1% down). For a changed "
+            "day, new divided by old has a median of 0.99 (10th to 90th percentile 0.78 to 1.10; "
+            "0.95 to 1.05 where the old count was 100 or more). With them 2,030,917 `attention` "
+            "rows and 85,973 `attention_summary` rows change, for events from 2026-06-07 to "
+            "2026-11-24. No other day, no country count, no event and no link changes. Use 0.3.0 "
+            "or a later version."
+        ),
+    ),
+    Correction(
+        version="0.3.0",
+        name="Views under an old title counted twice.",
+        held_by=("0.1.0", "0.2.0", "0.2.1", "0.2.2", "0.2.3"),
+        text=(
+            "When an article is renamed, its views under the old title are joined to its series. "
+            "Where the same old title had been asked twice for the same days, both answers were "
+            "added. This counted 36,304,090 views twice, in 478 English series on 607 days "
+            "(mostly the day of the move; in 0.1.0, 477 series and 605 days): 0.1% of all English "
+            "views, more than half of it in five series. 0.3.0 counts each view once, so those "
+            "days are lower. With them 3,043 `attention` rows and 973 `attention_summary` rows "
+            "change (20 of the latter in other editions, through `languages_lift2`). The two "
+            "corrections together change the start-here summaries of 2,787 of the 22,337 events. "
+            "Use 0.3.0 or a later version."
+        ),
+    ),
+)
+CORRECTIONS_HEADING = "## Corrections"
+CORRECTIONS_INTRO = (
+    "Values that released versions held and a later version corrected. Use the latest version; "
+    "the versions named here are kept only to reproduce past work."
+)
+
+
+def corrections(version: str, earlier: bool = False) -> list[Correction]:
+    """The corrections ``version`` carries (its manifest lists them); with ``earlier``, those of
+    earlier versions too (its card lists them: a reader of any later version should know what
+    an old one held)."""
+    here = access.version_tuple(version)
+    return [
+        c
+        for c in CORRECTIONS
+        if access.version_tuple(c.version) == here
+        or (earlier and access.version_tuple(c.version) < here)
+    ]
+
+
+def corrections_section(version: str) -> str:
+    """The card's section on every correction up to ``version``; empty when there is none."""
+    made = corrections(version, earlier=True)
+    if not made:
+        return ""
+    parts = [CORRECTIONS_HEADING, CORRECTIONS_INTRO]
+    for c in made:
+        held = ", ".join(c.held_by[:-1]) + (" and " if c.held_by[:-1] else "") + c.held_by[-1]
+        parts.append(f"**{c.name}** Corrected in {c.version}; held by {held}. {c.text}")
+    return "\n\n".join(parts) + "\n\n"
 
 
 def release_schema(spec: TableSpec) -> pa.Schema:
@@ -574,6 +658,7 @@ def build_pack(
             ),
         },
         "removals": {"entries": len(entries), "rows_left_out": dict(removed)},
+        "corrections": [asdict(c) for c in corrections(version)],
         "facts": facts,
         "rows": sum(f["rows"] for f in files),
         "bytes": sum(f["bytes"] for f in files),
@@ -752,6 +837,7 @@ def card_values(manifest: Mapping[str, Any]) -> dict[str, Any]:
         "how_to_cite": citation.how_to_cite(manifest["version"]),
         "kaggle_url": f"https://www.kaggle.com/datasets/{KAGGLE_ID}",
         "start_here": access.start_here_section(manifest),
+        "corrections": corrections_section(manifest["version"]),
         "access_licenses": access.licenses_section(manifest),
     }
 
@@ -915,6 +1001,13 @@ def check_pack(pack_dir: Path | str, removals: Path | str | None = None) -> list
     for spec in TABLES:
         if not any(f["table"] == spec.name for f in listed.values()):
             problems.append(f"manifest.json: no file of the table {spec.name}.")
+    named = [c.get("name") for c in manifest.get("corrections", [])]
+    carried = [c.name for c in corrections(manifest.get("version", "0"))]
+    if named != carried:
+        problems.append(
+            f"manifest.json: it lists the corrections {named}; version "
+            f"{manifest.get('version')} carries {carried}. Build the pack again."
+        )
 
     # The easy-access layer (from 0.2.0): every file there, each saying what its table says.
     if not differs:
@@ -933,6 +1026,11 @@ def check_pack(pack_dir: Path | str, removals: Path | str | None = None) -> list
         problems += card_metadata_problems(card_text)
         if access.has_layer(manifest.get("version", "0")) and "\n## Start here\n" not in card_text:
             problems.append("README.md: no 'Start here' section; rebuild the card.")
+        if corrections_section(manifest.get("version", "0")) not in card_text:
+            problems.append(
+                "README.md: the section 'Corrections' is missing or is not the code's list "
+                "(release.CORRECTIONS); rebuild the card with `newsattention release card`."
+            )
         if not citation.opens_with_citation(card_text, manifest.get("version", "")):
             problems.append(
                 "README.md: the section 'How to cite' does not open with the data set's citation "

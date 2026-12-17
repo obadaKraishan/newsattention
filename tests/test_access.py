@@ -311,7 +311,7 @@ def test_the_card_starts_here_and_its_configs_read_parquet_only(pack: Path):
     for word in ("**Excel:**", "**SPSS:**", "**Stata:**", "**R:**", "**Python:**"):
         assert word in card
     assert "https://doi.org/10.5281/zenodo.24487868 (all versions)" in card
-    assert 'revision="v0.2.0"' in card
+    assert 'revision="v0.3.0"' in card
     lic = (pack / "LICENSES.md").read_text()
     assert "## The easy-access files" in lic
     meta = card.split("---\n", 2)[1]

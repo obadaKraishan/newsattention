@@ -95,6 +95,36 @@ Wikimedia's older method (United States rows until 2023-09-19, and seven rebuilt
 - An earlier event about the same page inside the 28-day window raises the baseline; the
   median limits this but does not remove it.
 
+**Days read again (version 0.3.0).** Wikimedia changes past counts when it improves its
+detection of automated traffic. In November 2026 it ran that detection again over 2026-06-20 to
+2026-10-27 in the per-article counts (Wikimedia's task
+[T442233](https://phabricator.wikimedia.org/T442233)), and loaded the new counts in date order
+over several days, while this dataset was first being filled.
+- **What was affected.** A series fetched on 13 or 14 November 2026 held new counts up to a day
+  in July and older counts from there to 27 October. Nothing outside those days differed: in a
+  sample of 400 series asked again on 8 December 2026, all 12,000 days before 20 June and all
+  6,680 days after 27 October were equal.
+- **What was read again.** Every stored day of the window that came from a call made before
+  2026-11-23 15:23 UTC, when the new counts were complete: 120,247 calls from 2026-12-14 22:56 to
+  2026-12-16 08:49 UTC, one for each series under its current title (112,618), its old titles
+  (834) and the titles that redirect to it (6,795). 120,172 had views and 75 had none; no call
+  was left unanswered. Each answer replaces the days it asked for. The first answers stay in the
+  store. On all 48,220 days that the sample and the new calls share, the two agree.
+- **What changed.** 7,941,046 daily counts in 112,597 of 113,728 series, 4,613,665 lower and
+  3,327,381 higher; the total over the window rose by 0.2%. Days with few views move most, in
+  relative terms: new divided by old is between 0.78 and 1.10 for the middle 80% of the changed
+  days, and between 0.95 and 1.05 where the old count was 100 or more. In the measures, the
+  middle 80% of the changed day-0 lifts move by a factor of 0.95 to 1.07, and of the changed
+  baselines by 0.89 to 1.04. The half-life is the least stable: it is a whole number of days,
+  and 10,503 of the 609,725 rows change it.
+- **Old titles.** The calls through old titles also showed a fault in how the tables added them:
+  two calls through the same old title over the same days were summed. From 0.3.0 the later call
+  replaces the earlier one, so each view is counted once (478 English series, 607 days, mostly
+  the day of a move).
+- **The numbers in this document** that are marked "version 1" come from the first build and
+  were not computed again. Both corrections are logged, with their counts, in
+  [corrections](corrections.md).
+
 **Version 1 in numbers** (portal days 2023-02-06 to 2026-11-12, built 2026-11-14; the
 `country_status` shares and the joined series are from the later rebuild with the first
 daily day, 2026-11-13).

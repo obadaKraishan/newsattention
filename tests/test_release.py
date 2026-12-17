@@ -725,3 +725,119 @@ def test_compare_on_the_command_line(tmp_path: Path, capsys):
     printed = capsys.readouterr().out
     assert "0.2.1 against 0.2.0: 0 files new, 4 changed" in printed
     assert json.loads(out.read_text())["upload_files"] == 4
+
+
+# --- corrections ------------------------------------------------------------------------------
+
+INVENTED = release.Correction(
+    version="0.3.0",
+    name="An invented correction.",
+    held_by=("0.1.0", "0.2.0", "0.2.1"),
+    text="Three invented days of one invented series were wrong. Use 0.3.0 or a later version.",
+)
+INVENTED_SECTION = (
+    f"## Corrections\n\n{release.CORRECTIONS_INTRO}\n\n**An invented correction.** Corrected in "
+    f"0.3.0; held by 0.1.0, 0.2.0 and 0.2.1. {INVENTED.text}\n\n## Licenses\n"
+)
+
+
+def test_a_correction_is_on_the_card_from_its_version_on_and_in_that_versions_manifest(
+    tmp_path: Path, monkeypatch
+):
+    monkeypatch.setattr(release, "CORRECTIONS", (INVENTED,))
+    make_tables(tmp_path)
+    before = _build(tmp_path, "0.2.9", "before")
+    carries = _build(tmp_path, "0.3.0", "carries", previous=before)
+    later = _build(tmp_path, "0.3.1", "later", previous=carries)
+    much_later = _build(tmp_path, "0.12.0", "much-later", previous=later)
+    cards = [(p / "README.md").read_text() for p in (before, carries, later, much_later)]
+    assert "\n## Corrections\n" not in cards[0] and "invented correction" not in cards[0]
+    for card in cards[1:]:
+        assert card.count(INVENTED_SECTION) == 1
+        assert card.index("\n## Limits\n") < card.index("\n## Corrections\n")
+    assert manifest_of(before)["corrections"] == []
+    assert manifest_of(carries)["corrections"] == [
+        {
+            "version": "0.3.0",
+            "name": "An invented correction.",
+            "held_by": ["0.1.0", "0.2.0", "0.2.1"],
+            "text": INVENTED.text,
+        }
+    ]
+    assert manifest_of(later)["corrections"] == []
+    for pack in (before, carries, later, much_later):
+        assert release.check_pack(pack) == []
+
+
+def test_check_fails_when_a_correction_is_missing_from_the_card_or_the_manifest(
+    tmp_path: Path, monkeypatch
+):
+    monkeypatch.setattr(release, "CORRECTIONS", (INVENTED,))
+    make_tables(tmp_path)
+    pack = _build(tmp_path, "0.3.0", "pack")
+    card = (pack / "README.md").read_text()
+    (pack / "README.md").write_text(card.replace(INVENTED.text, "Something was wrong."))
+    assert any("the section 'Corrections' is missing" in p for p in release.check_pack(pack))
+    release.rewrite_card(pack)
+    assert release.check_pack(pack) == []
+    m = manifest_of(pack)
+    m["corrections"] = []
+    (pack / "manifest.json").write_text(json.dumps(m))
+    assert any("it lists the corrections []" in p for p in release.check_pack(pack))
+
+
+def test_the_corrections_of_0_3_0_name_every_version_that_held_them(tmp_path: Path):
+    made = release.corrections("0.3.0")
+    assert len(made) == 2 and release.corrections("0.3.1") == []
+    assert release.corrections("0.3.1", earlier=True) == made
+    assert release.corrections("0.2.3", earlier=True) == []
+    for c in made:
+        assert c.held_by == ("0.1.0", "0.2.0", "0.2.1", "0.2.2", "0.2.3")
+        assert "Use 0.3.0 or a later version" in c.text
+    # The card, the document and the tracked counts say the same.
+    make_tables(tmp_path)
+    later = _build(tmp_path, "0.3.1", "later")
+    card = (later / "README.md").read_text()
+    log = (Path(__file__).parent.parent / "docs" / "corrections.md").read_text()
+    for c in made:
+        assert c.text in card
+    counts = json.loads(
+        (Path(__file__).parent.parent / "docs" / "corrections-0.3.0.json").read_text()
+    )
+    rerun, old = counts["bot_detection_rerun"], counts["old_titles_counted_twice"]
+    changed = rerun["views_api"]["all"]["overall"]
+    twice = old["views_api"]["all"]["overall"]
+    assert twice["views_lower_by"] == old["in_each_version"]["0.2.3"]["views_counted_twice"]
+    for text, numbers in (
+        (
+            made[0].text,
+            (
+                rerun["calls"],
+                changed["series_days_changed"],
+                changed["series_changed"],
+                changed["days_lower"],
+                changed["days_higher"],
+                counts["versions"]["series"],
+                rerun["attention"]["rows_changed"],
+                rerun["attention_summary"]["rows_changed"],
+            ),
+        ),
+        (
+            made[1].text,
+            (
+                twice["views_lower_by"],
+                twice["series_changed"],
+                twice["series_days_changed"],
+                old["in_each_version"]["0.1.0"]["series"],
+                old["in_each_version"]["0.1.0"]["days"],
+                old["attention"]["rows_changed"],
+                old["attention_summary"]["rows_changed"],
+                counts["both"]["start_here"]["events_changed"],
+                counts["both"]["start_here"]["events"],
+            ),
+        ),
+    ):
+        for n in numbers:
+            assert f"{n:,}" in text
+    for n in (changed["series_days_changed"], changed["series_changed"], twice["views_lower_by"]):
+        assert f"{n:,}" in log

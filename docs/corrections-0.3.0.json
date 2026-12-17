@@ -1,0 +1,915 @@
+{
+ "what": "Version 0.3.0 against version 0.2.3, which holds the same days; counts only. Each correction alone, then both.",
+ "versions": {
+  "new": "0.3.0",
+  "old": "0.2.3",
+  "last_event_day": "2026-12-13",
+  "series": 113728
+ },
+ "definitions": {
+  "series": "an item (or an English article with no item) in one language edition",
+  "window": "2026-06-20 to 2026-10-27, the days Wikimedia ran its bot detection over again",
+  "ratio": "new views divided by old views on a changed day with views in both versions",
+  "split": "the stored answers were loaded three ways: as 0.2.3 (equal to its published files on every series and day), then with each old title counted once, then with the days read again"
+ },
+ "tables": {
+  "attention": {
+   "files": 47,
+   "files_that_differ": 46
+  },
+  "attention_summary": {
+   "files": 47,
+   "files_that_differ": 46
+  },
+  "country_status": {
+   "files": 47,
+   "files_that_differ": 0
+  },
+  "event_pages": {
+   "files": 47,
+   "files_that_differ": 0
+  },
+  "events": {
+   "files": 47,
+   "files_that_differ": 0
+  },
+  "pages": {
+   "files": 1,
+   "files_that_differ": 0
+  },
+  "series": {
+   "files": 1,
+   "files_that_differ": 0
+  },
+  "views_api": {
+   "files": 48,
+   "files_that_differ": 47
+  },
+  "views_dp": {
+   "files": 47,
+   "files_that_differ": 0
+  }
+ },
+ "rows": {
+  "views_api": {
+   "old": 142665478,
+   "new": 142582802,
+   "why": "a day without views has no row: 119,013 days went from views to none and 36,337 from none to views"
+  },
+  "every_other_table": "the same number of rows"
+ },
+ "bot_detection_rerun": {
+  "calls": 120247,
+  "first_call": "2026-12-14T22:56:20Z",
+  "last_call": "2026-12-16T08:48:54Z",
+  "answers_with_views": 120172,
+  "answers_with_no_views": 75,
+  "stored_days_cleared_by_an_answer_with_no_views": 0,
+  "views_api": {
+   "all": {
+    "in_window": {
+     "series_changed": 112597,
+     "series_days_changed": 7941046,
+     "series_days_with_views_before": 14027022,
+     "days_lower": 4613665,
+     "days_higher": 3327381,
+     "days_from_views_to_none": 119013,
+     "days_from_none_to_views": 36337,
+     "views_before": 3381150905,
+     "views_after": 3387768083,
+     "views_lower_by": 37618578,
+     "views_higher_by": 44235756,
+     "views_change_percent": 0.196,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 7785696,
+      "p10": 0.7778,
+      "p25": 0.9167,
+      "median": 0.9855,
+      "p75": 1.0305,
+      "p90": 1.0952
+     }
+    },
+    "outside_window": {
+     "series_changed": 0,
+     "series_days_changed": 0,
+     "series_days_with_views_before": 128638456,
+     "days_lower": 0,
+     "days_higher": 0,
+     "days_from_views_to_none": 0,
+     "days_from_none_to_views": 0,
+     "views_before": 42137444179,
+     "views_after": 42137444179,
+     "views_lower_by": 0,
+     "views_higher_by": 0,
+     "views_change_percent": 0.0,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 0
+     }
+    },
+    "overall": {
+     "series_changed": 112597,
+     "series_days_changed": 7941046,
+     "series_days_with_views_before": 142665478,
+     "days_lower": 4613665,
+     "days_higher": 3327381,
+     "days_from_views_to_none": 119013,
+     "days_from_none_to_views": 36337,
+     "views_before": 45518595084,
+     "views_after": 45525212262,
+     "views_lower_by": 37618578,
+     "views_higher_by": 44235756,
+     "views_change_percent": 0.015,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 7785696,
+      "p10": 0.7778,
+      "p25": 0.9167,
+      "median": 0.9855,
+      "p75": 1.0305,
+      "p90": 1.0952
+     }
+    }
+   },
+   "english": {
+    "in_window": {
+     "series_changed": 33474,
+     "series_days_changed": 3112196,
+     "series_days_with_views_before": 4346532,
+     "days_lower": 1544197,
+     "days_higher": 1567999,
+     "days_from_views_to_none": 17733,
+     "days_from_none_to_views": 10981,
+     "views_before": 2251637473,
+     "views_after": 2259021548,
+     "views_lower_by": 23531260,
+     "views_higher_by": 30915335,
+     "views_change_percent": 0.328,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 3083482,
+      "p10": 0.8333,
+      "p25": 0.9412,
+      "median": 1.0019,
+      "p75": 1.0312,
+      "p90": 1.0862
+     }
+    },
+    "outside_window": {
+     "series_changed": 0,
+     "series_days_changed": 0,
+     "series_days_with_views_before": 39410849,
+     "days_lower": 0,
+     "days_higher": 0,
+     "days_from_views_to_none": 0,
+     "days_from_none_to_views": 0,
+     "views_before": 26928094258,
+     "views_after": 26928094258,
+     "views_lower_by": 0,
+     "views_higher_by": 0,
+     "views_change_percent": 0.0,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 0
+     }
+    },
+    "overall": {
+     "series_changed": 33474,
+     "series_days_changed": 3112196,
+     "series_days_with_views_before": 43757381,
+     "days_lower": 1544197,
+     "days_higher": 1567999,
+     "days_from_views_to_none": 17733,
+     "days_from_none_to_views": 10981,
+     "views_before": 29179731731,
+     "views_after": 29187115806,
+     "views_lower_by": 23531260,
+     "views_higher_by": 30915335,
+     "views_change_percent": 0.025,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 3083482,
+      "p10": 0.8333,
+      "p25": 0.9412,
+      "median": 1.0019,
+      "p75": 1.0312,
+      "p90": 1.0862
+     }
+    }
+   },
+   "other_editions": {
+    "in_window": {
+     "series_changed": 79123,
+     "series_days_changed": 4828850,
+     "series_days_with_views_before": 9680490,
+     "days_lower": 3069468,
+     "days_higher": 1759382,
+     "days_from_views_to_none": 101280,
+     "days_from_none_to_views": 25356,
+     "views_before": 1129513432,
+     "views_after": 1128746535,
+     "views_lower_by": 14087318,
+     "views_higher_by": 13320421,
+     "views_change_percent": -0.068,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 4702214,
+      "p10": 0.75,
+      "p25": 0.9,
+      "median": 0.9773,
+      "p75": 1.0294,
+      "p90": 1.1
+     }
+    },
+    "outside_window": {
+     "series_changed": 0,
+     "series_days_changed": 0,
+     "series_days_with_views_before": 89227607,
+     "days_lower": 0,
+     "days_higher": 0,
+     "days_from_views_to_none": 0,
+     "days_from_none_to_views": 0,
+     "views_before": 15209349921,
+     "views_after": 15209349921,
+     "views_lower_by": 0,
+     "views_higher_by": 0,
+     "views_change_percent": 0.0,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 0
+     }
+    },
+    "overall": {
+     "series_changed": 79123,
+     "series_days_changed": 4828850,
+     "series_days_with_views_before": 98908097,
+     "days_lower": 3069468,
+     "days_higher": 1759382,
+     "days_from_views_to_none": 101280,
+     "days_from_none_to_views": 25356,
+     "views_before": 16338863353,
+     "views_after": 16338096456,
+     "views_lower_by": 14087318,
+     "views_higher_by": 13320421,
+     "views_change_percent": -0.005,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 4702214,
+      "p10": 0.75,
+      "p25": 0.9,
+      "median": 0.9773,
+      "p75": 1.0294,
+      "p90": 1.1
+     }
+    }
+   }
+  },
+  "changed_days_within_5_percent": 0.4822,
+  "changed_days_within_10_percent": 0.6891,
+  "ratio_of_changed_days_with_100_old_views_or_more": {
+   "n": 2950432,
+   "p10": 0.9486,
+   "p25": 0.9811,
+   "median": 1.0039,
+   "p75": 1.0228,
+   "p90": 1.0473
+  },
+  "by_month": {
+   "2026-06": {
+    "days_changed": 4,
+    "views_before": 341621242,
+    "views_after": 341621461
+   },
+   "2026-07": {
+    "days_changed": 1238117,
+    "views_before": 965537285,
+    "views_after": 966474887
+   },
+   "2026-08": {
+    "days_changed": 2412624,
+    "views_before": 725771733,
+    "views_after": 728307348
+   },
+   "2026-09": {
+    "days_changed": 2385411,
+    "views_before": 722915061,
+    "views_after": 722113508
+   },
+   "2026-10": {
+    "days_changed": 1904890,
+    "views_before": 625305584,
+    "views_after": 629250879
+   }
+  },
+  "attention": {
+   "rows_changed": 2030917,
+   "english_rows_changed": 542177,
+   "events": 3478,
+   "rows_changed_by_column": {
+    "baseline": 1543796,
+    "lift": 1837339,
+    "views": 1480007
+   }
+  },
+  "attention_summary": {
+   "rows_changed": 85973,
+   "english_rows_changed": 21360,
+   "events": 3485,
+   "rows_changed_by_column": {
+    "baseline": 53747,
+    "excess_28": 83853,
+    "excess_7": 69195,
+    "half_life_censored": 2277,
+    "half_life_days": 10503,
+    "languages_lift2": 3941,
+    "lift_day0": 56083,
+    "lift_day1": 56714,
+    "peak_day": 9342,
+    "peak_views": 54173,
+    "views_day0": 47466
+   }
+  },
+  "event_days_concerned": [
+   "2026-06-07",
+   "2026-11-24"
+  ]
+ },
+ "old_titles_counted_twice": {
+  "in_each_version": {
+   "0.1.0": {
+    "series": 477,
+    "days": 605,
+    "views_counted_twice": 36303516,
+    "share_in_the_5_series_with_most": 0.536
+   },
+   "0.2.0": {
+    "series": 478,
+    "days": 607,
+    "views_counted_twice": 36304090,
+    "share_in_the_5_series_with_most": 0.536
+   },
+   "0.2.1": {
+    "series": 478,
+    "days": 607,
+    "views_counted_twice": 36304090,
+    "share_in_the_5_series_with_most": 0.536
+   },
+   "0.2.2": {
+    "series": 478,
+    "days": 607,
+    "views_counted_twice": 36304090,
+    "share_in_the_5_series_with_most": 0.536
+   },
+   "0.2.3": {
+    "series": 478,
+    "days": 607,
+    "views_counted_twice": 36304090,
+    "share_in_the_5_series_with_most": 0.536
+   }
+  },
+  "views_api": {
+   "all": {
+    "in_window": {
+     "series_changed": 34,
+     "series_days_changed": 41,
+     "series_days_with_views_before": 14027022,
+     "days_lower": 41,
+     "days_higher": 0,
+     "days_from_views_to_none": 0,
+     "days_from_none_to_views": 0,
+     "views_before": 3384193889,
+     "views_after": 3381150905,
+     "views_lower_by": 3042984,
+     "views_higher_by": 0,
+     "views_change_percent": -0.09,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 41,
+      "p10": 0.5004,
+      "p25": 0.5018,
+      "median": 0.539,
+      "p75": 0.6655,
+      "p90": 0.6721
+     }
+    },
+    "outside_window": {
+     "series_changed": 447,
+     "series_days_changed": 566,
+     "series_days_with_views_before": 128638456,
+     "days_lower": 566,
+     "days_higher": 0,
+     "days_from_views_to_none": 0,
+     "days_from_none_to_views": 0,
+     "views_before": 42170705285,
+     "views_after": 42137444179,
+     "views_lower_by": 33261106,
+     "views_higher_by": 0,
+     "views_change_percent": -0.079,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 566,
+      "p10": 0.5,
+      "p25": 0.5041,
+      "median": 0.5217,
+      "p75": 0.5938,
+      "p90": 0.7013
+     }
+    },
+    "overall": {
+     "series_changed": 478,
+     "series_days_changed": 607,
+     "series_days_with_views_before": 142665478,
+     "days_lower": 607,
+     "days_higher": 0,
+     "days_from_views_to_none": 0,
+     "days_from_none_to_views": 0,
+     "views_before": 45554899174,
+     "views_after": 45518595084,
+     "views_lower_by": 36304090,
+     "views_higher_by": 0,
+     "views_change_percent": -0.08,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 607,
+      "p10": 0.5,
+      "p25": 0.5039,
+      "median": 0.522,
+      "p75": 0.5969,
+      "p90": 0.6937
+     }
+    }
+   },
+   "english": {
+    "in_window": {
+     "series_changed": 34,
+     "series_days_changed": 41,
+     "series_days_with_views_before": 4346532,
+     "days_lower": 41,
+     "days_higher": 0,
+     "days_from_views_to_none": 0,
+     "days_from_none_to_views": 0,
+     "views_before": 2254680457,
+     "views_after": 2251637473,
+     "views_lower_by": 3042984,
+     "views_higher_by": 0,
+     "views_change_percent": -0.135,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 41,
+      "p10": 0.5004,
+      "p25": 0.5018,
+      "median": 0.539,
+      "p75": 0.6655,
+      "p90": 0.6721
+     }
+    },
+    "outside_window": {
+     "series_changed": 447,
+     "series_days_changed": 566,
+     "series_days_with_views_before": 39410849,
+     "days_lower": 566,
+     "days_higher": 0,
+     "days_from_views_to_none": 0,
+     "days_from_none_to_views": 0,
+     "views_before": 26961355364,
+     "views_after": 26928094258,
+     "views_lower_by": 33261106,
+     "views_higher_by": 0,
+     "views_change_percent": -0.123,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 566,
+      "p10": 0.5,
+      "p25": 0.5041,
+      "median": 0.5217,
+      "p75": 0.5938,
+      "p90": 0.7013
+     }
+    },
+    "overall": {
+     "series_changed": 478,
+     "series_days_changed": 607,
+     "series_days_with_views_before": 43757381,
+     "days_lower": 607,
+     "days_higher": 0,
+     "days_from_views_to_none": 0,
+     "days_from_none_to_views": 0,
+     "views_before": 29216035821,
+     "views_after": 29179731731,
+     "views_lower_by": 36304090,
+     "views_higher_by": 0,
+     "views_change_percent": -0.124,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 607,
+      "p10": 0.5,
+      "p25": 0.5039,
+      "median": 0.522,
+      "p75": 0.5969,
+      "p90": 0.6937
+     }
+    }
+   },
+   "other_editions": {
+    "in_window": {
+     "series_changed": 0,
+     "series_days_changed": 0,
+     "series_days_with_views_before": 9680490,
+     "days_lower": 0,
+     "days_higher": 0,
+     "days_from_views_to_none": 0,
+     "days_from_none_to_views": 0,
+     "views_before": 1129513432,
+     "views_after": 1129513432,
+     "views_lower_by": 0,
+     "views_higher_by": 0,
+     "views_change_percent": 0.0,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 0
+     }
+    },
+    "outside_window": {
+     "series_changed": 0,
+     "series_days_changed": 0,
+     "series_days_with_views_before": 89227607,
+     "days_lower": 0,
+     "days_higher": 0,
+     "days_from_views_to_none": 0,
+     "days_from_none_to_views": 0,
+     "views_before": 15209349921,
+     "views_after": 15209349921,
+     "views_lower_by": 0,
+     "views_higher_by": 0,
+     "views_change_percent": 0.0,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 0
+     }
+    },
+    "overall": {
+     "series_changed": 0,
+     "series_days_changed": 0,
+     "series_days_with_views_before": 98908097,
+     "days_lower": 0,
+     "days_higher": 0,
+     "days_from_views_to_none": 0,
+     "days_from_none_to_views": 0,
+     "views_before": 16338863353,
+     "views_after": 16338863353,
+     "views_lower_by": 0,
+     "views_higher_by": 0,
+     "views_change_percent": 0.0,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 0
+     }
+    }
+   }
+  },
+  "attention": {
+   "rows_changed": 3043,
+   "english_rows_changed": 3043,
+   "events": 871,
+   "rows_changed_by_column": {
+    "baseline": 1972,
+    "lift": 2384,
+    "views": 1088
+   }
+  },
+  "attention_summary": {
+   "rows_changed": 973,
+   "english_rows_changed": 953,
+   "events": 871,
+   "rows_changed_by_column": {
+    "baseline": 68,
+    "excess_28": 953,
+    "excess_7": 727,
+    "half_life_censored": 24,
+    "half_life_days": 435,
+    "languages_lift2": 27,
+    "lift_day0": 112,
+    "lift_day1": 113,
+    "peak_day": 314,
+    "peak_views": 582,
+    "views_day0": 217
+   }
+  }
+ },
+ "both": {
+  "views_api": {
+   "all": {
+    "in_window": {
+     "series_changed": 112597,
+     "series_days_changed": 7941053,
+     "series_days_with_views_before": 14027022,
+     "days_lower": 4613700,
+     "days_higher": 3327353,
+     "days_from_views_to_none": 119013,
+     "days_from_none_to_views": 36337,
+     "views_before": 3384193889,
+     "views_after": 3387768083,
+     "views_lower_by": 40602653,
+     "views_higher_by": 44176847,
+     "views_change_percent": 0.106,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 7785703,
+      "p10": 0.7778,
+      "p25": 0.9167,
+      "median": 0.9855,
+      "p75": 1.0305,
+      "p90": 1.0952
+     }
+    },
+    "outside_window": {
+     "series_changed": 447,
+     "series_days_changed": 566,
+     "series_days_with_views_before": 128638456,
+     "days_lower": 566,
+     "days_higher": 0,
+     "days_from_views_to_none": 0,
+     "days_from_none_to_views": 0,
+     "views_before": 42170705285,
+     "views_after": 42137444179,
+     "views_lower_by": 33261106,
+     "views_higher_by": 0,
+     "views_change_percent": -0.079,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 566,
+      "p10": 0.5,
+      "p25": 0.5041,
+      "median": 0.5217,
+      "p75": 0.5938,
+      "p90": 0.7013
+     }
+    },
+    "overall": {
+     "series_changed": 112602,
+     "series_days_changed": 7941619,
+     "series_days_with_views_before": 142665478,
+     "days_lower": 4614266,
+     "days_higher": 3327353,
+     "days_from_views_to_none": 119013,
+     "days_from_none_to_views": 36337,
+     "views_before": 45554899174,
+     "views_after": 45525212262,
+     "views_lower_by": 73863759,
+     "views_higher_by": 44176847,
+     "views_change_percent": -0.065,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 7786269,
+      "p10": 0.7778,
+      "p25": 0.9167,
+      "median": 0.9855,
+      "p75": 1.0305,
+      "p90": 1.0952
+     }
+    }
+   },
+   "english": {
+    "in_window": {
+     "series_changed": 33474,
+     "series_days_changed": 3112203,
+     "series_days_with_views_before": 4346532,
+     "days_lower": 1544232,
+     "days_higher": 1567971,
+     "days_from_views_to_none": 17733,
+     "days_from_none_to_views": 10981,
+     "views_before": 2254680457,
+     "views_after": 2259021548,
+     "views_lower_by": 26515335,
+     "views_higher_by": 30856426,
+     "views_change_percent": 0.193,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 3083489,
+      "p10": 0.8333,
+      "p25": 0.9412,
+      "median": 1.0019,
+      "p75": 1.0312,
+      "p90": 1.0862
+     }
+    },
+    "outside_window": {
+     "series_changed": 447,
+     "series_days_changed": 566,
+     "series_days_with_views_before": 39410849,
+     "days_lower": 566,
+     "days_higher": 0,
+     "days_from_views_to_none": 0,
+     "days_from_none_to_views": 0,
+     "views_before": 26961355364,
+     "views_after": 26928094258,
+     "views_lower_by": 33261106,
+     "views_higher_by": 0,
+     "views_change_percent": -0.123,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 566,
+      "p10": 0.5,
+      "p25": 0.5041,
+      "median": 0.5217,
+      "p75": 0.5938,
+      "p90": 0.7013
+     }
+    },
+    "overall": {
+     "series_changed": 33479,
+     "series_days_changed": 3112769,
+     "series_days_with_views_before": 43757381,
+     "days_lower": 1544798,
+     "days_higher": 1567971,
+     "days_from_views_to_none": 17733,
+     "days_from_none_to_views": 10981,
+     "views_before": 29216035821,
+     "views_after": 29187115806,
+     "views_lower_by": 59776441,
+     "views_higher_by": 30856426,
+     "views_change_percent": -0.099,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 3084055,
+      "p10": 0.8333,
+      "p25": 0.9412,
+      "median": 1.0019,
+      "p75": 1.0312,
+      "p90": 1.0862
+     }
+    }
+   },
+   "other_editions": {
+    "in_window": {
+     "series_changed": 79123,
+     "series_days_changed": 4828850,
+     "series_days_with_views_before": 9680490,
+     "days_lower": 3069468,
+     "days_higher": 1759382,
+     "days_from_views_to_none": 101280,
+     "days_from_none_to_views": 25356,
+     "views_before": 1129513432,
+     "views_after": 1128746535,
+     "views_lower_by": 14087318,
+     "views_higher_by": 13320421,
+     "views_change_percent": -0.068,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 4702214,
+      "p10": 0.75,
+      "p25": 0.9,
+      "median": 0.9773,
+      "p75": 1.0294,
+      "p90": 1.1
+     }
+    },
+    "outside_window": {
+     "series_changed": 0,
+     "series_days_changed": 0,
+     "series_days_with_views_before": 89227607,
+     "days_lower": 0,
+     "days_higher": 0,
+     "days_from_views_to_none": 0,
+     "days_from_none_to_views": 0,
+     "views_before": 15209349921,
+     "views_after": 15209349921,
+     "views_lower_by": 0,
+     "views_higher_by": 0,
+     "views_change_percent": 0.0,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 0
+     }
+    },
+    "overall": {
+     "series_changed": 79123,
+     "series_days_changed": 4828850,
+     "series_days_with_views_before": 98908097,
+     "days_lower": 3069468,
+     "days_higher": 1759382,
+     "days_from_views_to_none": 101280,
+     "days_from_none_to_views": 25356,
+     "views_before": 16338863353,
+     "views_after": 16338096456,
+     "views_lower_by": 14087318,
+     "views_higher_by": 13320421,
+     "views_change_percent": -0.005,
+     "ratio_new_to_old_of_changed_days_with_views_in_both": {
+      "n": 4702214,
+      "p10": 0.75,
+      "p25": 0.9,
+      "median": 0.9773,
+      "p75": 1.0294,
+      "p90": 1.1
+     }
+    }
+   }
+  },
+  "days_changed_by_both_corrections": 34,
+  "attention": {
+   "rows_changed": 2033718,
+   "english_rows_changed": 544978,
+   "events": 4239,
+   "rows_changed_by_column": {
+    "baseline": 1545710,
+    "lift": 1839539,
+    "views": 1480949
+   }
+  },
+  "attention_summary": {
+   "rows_changed": 86807,
+   "english_rows_changed": 22176,
+   "events": 4246,
+   "rows_changed_by_column": {
+    "baseline": 53813,
+    "excess_28": 84669,
+    "excess_7": 69861,
+    "half_life_censored": 2301,
+    "half_life_days": 10937,
+    "languages_lift2": 3968,
+    "lift_day0": 56190,
+    "lift_day1": 56811,
+    "peak_day": 9656,
+    "peak_views": 54671,
+    "views_day0": 47678
+   }
+  },
+  "attention_summary_measures": {
+   "baseline": {
+    "rows_changed_with_a_value_on_both_sides": 53813,
+    "rows_that_gain_or_lose_the_value": 0,
+    "ratio_new_to_old": {
+     "n": 53583,
+     "p10": 0.8939,
+     "p25": 0.9634,
+     "median": 0.992,
+     "p75": 1.015,
+     "p90": 1.0422
+    }
+   },
+   "lift_day0": {
+    "rows_changed_with_a_value_on_both_sides": 55641,
+    "rows_that_gain_or_lose_the_value": 549,
+    "ratio_new_to_old": {
+     "n": 55641,
+     "p10": 0.9496,
+     "p25": 0.9838,
+     "median": 1.0036,
+     "p75": 1.0246,
+     "p90": 1.0665
+    }
+   },
+   "lift_day1": {
+    "rows_changed_with_a_value_on_both_sides": 56262,
+    "rows_that_gain_or_lose_the_value": 549,
+    "ratio_new_to_old": {
+     "n": 56261,
+     "p10": 0.9495,
+     "p25": 0.9828,
+     "median": 1.0031,
+     "p75": 1.023,
+     "p90": 1.0592
+    }
+   },
+   "excess_7": {
+    "rows_changed_with_a_value_on_both_sides": 69861,
+    "rows_that_gain_or_lose_the_value": 0,
+    "ratio_new_to_old": {
+     "n": 43810,
+     "p10": 0.7,
+     "p25": 0.9231,
+     "median": 1.0023,
+     "p75": 1.0656,
+     "p90": 1.3032
+    }
+   },
+   "excess_28": {
+    "rows_changed_with_a_value_on_both_sides": 84669,
+    "rows_that_gain_or_lose_the_value": 0,
+    "ratio_new_to_old": {
+     "n": 48935,
+     "p10": 0.6914,
+     "p25": 0.9199,
+     "median": 0.9993,
+     "p75": 1.0556,
+     "p90": 1.2647
+    }
+   },
+   "peak_views": {
+    "rows_changed_with_a_value_on_both_sides": 54671,
+    "rows_that_gain_or_lose_the_value": 0,
+    "ratio_new_to_old": {
+     "n": 54656,
+     "p10": 0.8889,
+     "p25": 0.973,
+     "median": 1.0009,
+     "p75": 1.0238,
+     "p90": 1.0553
+    }
+   },
+   "half_life_days": {
+    "rows_changed_with_a_value_on_both_sides": 8621,
+    "rows_that_gain_or_lose_the_value": 2316,
+    "ratio_new_to_old": {
+     "n": 8621,
+     "p10": 0.3333,
+     "p25": 0.5,
+     "median": 0.8,
+     "p75": 2.0,
+     "p90": 3.0
+    }
+   }
+  },
+  "start_here": {
+   "events": 22337,
+   "events_changed": 2787,
+   "events_changed_by_column": {
+    "max_languages_lift2": 206,
+    "max_lift_day0": 2634,
+    "max_lift_day0_half_life_days": 487,
+    "max_lift_day0_link_order": 209,
+    "max_lift_day0_peak_day": 311,
+    "max_lift_day1": 2647,
+    "max_lift_day1_half_life_days": 441,
+    "max_lift_day1_link_order": 153,
+    "max_lift_day1_peak_day": 266
+   }
+  }
+ }
+}

@@ -38,3 +38,19 @@ an article that should not be listed). Each request is answered within 14 days.
 
 `newsattention release build` reads `data/removals.csv` by default (`--removals` names
 another file). The file starts with its header only.
+
+## Corrections made
+Corrections of values that released versions held, from version 0.3.0 on. Each is written once in
+the code (`release.CORRECTIONS`): the card of that version and of every later one lists it in
+its section "Corrections", the version's `manifest.json` names it, and `release check` fails when
+either does not. Use the latest version; earlier ones stay in the dataset's file history, to
+reproduce past work.
+
+| Version | Correction | Held by | What changed | Counts |
+|---|---|---|---|---|
+| 0.3.0 | Wikimedia's re-run of its bot detection, 2026-06-20 to 2026-10-27: the daily views by article were read again after Wikimedia replaced them | 0.1.0, 0.2.0, 0.2.1, 0.2.2, 0.2.3 | 7,941,046 daily counts of 112,597 series (the total over those days 0.2% higher); 2,030,917 `attention` and 85,973 `attention_summary` rows, for events from 2026-06-07 to 2026-11-24 | [corrections-0.3.0.json](corrections-0.3.0.json) |
+| 0.3.0 | Views under an old title counted twice, where a renamed article's old title had been asked twice for the same days | 0.1.0, 0.2.0, 0.2.1, 0.2.2, 0.2.3 | 607 daily counts of 478 English series, all lower (36,304,090 views; in 0.1.0, 605 counts of 477 series); 3,043 `attention` and 973 `attention_summary` rows | [corrections-0.3.0.json](corrections-0.3.0.json) |
+
+Version 0.3.0 holds the same days as version 0.2.3 (events and views through 2026-12-13), so
+every difference between the two is one of these corrections. `events`, `event_pages`, `pages`,
+`series`, `views_dp` and `country_status` are the same in both, row for row.

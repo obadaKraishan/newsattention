@@ -6,7 +6,32 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
+Version 0.3.0 holds the same days as version 0.2.3 (22,337 events from 2023-02-06 to 2026-12-13;
+daily views from 2023-01-09 to 2026-12-13), with two corrections of the views by language edition
+and of the measures made from them. Versions 0.1.0 to 0.2.3 all held the uncorrected values; use
+0.3.0 or a later version. The code changes below are those since 0.2.1: the weekly versions 0.2.2
+and 0.2.3 changed the data only.
+
+### Corrected
+- **Wikimedia's re-run of its bot detection, 2026-06-20 to 2026-10-27.** The Analytics API's
+  per-article counts of those days were replaced while the store was first filled, and are read
+  again in this version (120,247 calls, 14 to 16 December 2026). 7,941,046 daily counts change,
+  in 112,597 of 113,728 series; the total over those days rises by 0.2%. 2,030,917 `attention`
+  rows and 85,973 `attention_summary` rows change with them, for events from 2026-06-07 to
+  2026-11-24.
+- **Views under an old title counted twice.** 36,304,090 views of 478 English series on 607 days
+  are no longer added twice (in 0.1.0, 477 series and 605 days). 3,043 `attention` rows and 973
+  `attention_summary` rows change.
+- Together they change the start-here summaries of 2,787 events. Every other table is the same as
+  in 0.2.3. All counts: `docs/corrections-0.3.0.json`.
+
 ### Added
+- The corrections are part of a release: `release.CORRECTIONS` names each one once, the card of
+  its version and of every later one lists it in a section "Corrections", the version's
+  `manifest.json` carries it under `corrections`, and `release check` fails when either does
+  not. `docs/corrections.md` logs the corrections made, and the method says what was read again.
 - `newsattention refetch plan`, `refetch run` and `refetch status`: ask the Analytics API again
   for days it changed after the store read them. Wikimedia re-ran its bot detection over
   2026-06-20 to 2026-10-27 in the per-article data while the store was first filled; the plan
@@ -44,6 +69,7 @@ All notable changes to this project are documented here. The format follows
 - Once a refetch call is stored, `weekly next-version` and `release build` refuse every version
   under the refetch's release ("a refetch is in the store: build 0.3.0 by hand first"), so no
   weekly patch version mixes days read again with days read before.
+- The card names the tag `v0.3.0`, and its example of loading a tagged version uses it.
 - `docs/automation.md` describes the weekly update as built (the job, its checks, its steps,
   where each version goes and what a week costs); `docs/data-card.md` describes version 0.2.1;
   `docs/release-layout.md` gives the yearly CSV files and the weekly versions; the README gives
@@ -56,8 +82,8 @@ All notable changes to this project are documented here. The format follows
   already did. In version 0.2.2 this counted views twice in 478 English series on 607 days,
   mostly the day of a move (36.3 million views in all, more than half of them in five series),
   and changed 3,037 `attention` rows and 973 `attention_summary` rows (20 of them in other
-  editions, through `languages_lift2`); no other table changes. The next version carries the
-  correction.
+  editions, through `languages_lift2`); no other table changes. Version 0.3.0 carries the
+  correction (above).
 - A follow-up answered with no views at all never reached the tables, so its days kept the
   earlier answer; it now sets them to zero (no series of version 0.2.2 changes).
 - An update run before the Analytics API had published the day before counted that day as

@@ -99,10 +99,15 @@ and `LICENSES.md` gives each table's own license.
 ## Updates
 A new version comes each week (see [automation](automation.md)): on Mondays a job on the
 maintainer's computer builds and checks the next version and opens a draft pull request on the
-dataset, which the maintainer merges. Minor versions (0.1.0, 0.2.0) are tagged on Hugging Face
-and archived on Zenodo; the weekly versions (0.2.1, 0.2.2 and on) are not tagged, and each is
+dataset, which the maintainer merges. Minor versions (0.1.0, 0.2.0, 0.3.0) are tagged on Hugging
+Face and archived on Zenodo; the weekly versions (0.2.1 to 0.2.3, then 0.3.1 and on) are not
+tagged, and each is
 pinned by its commit (titled with its version and pull request in the dataset's history, such
 as "NewsAttention 0.2.1 (#2)").
+
+A version that corrects released values says so: its card and every later card list the
+correction, and its `manifest.json` names it under `corrections` (the version, what was wrong,
+the versions that held it, what changed). See [corrections](corrections.md).
 
 From 0.2.1 a version carries over byte for byte every file whose rows did not change since the
 version before (compared by a hash of the rows, `rows_sha256`, never of the bytes); such a file
