@@ -84,7 +84,8 @@ and the revision it was read from.
 
 The code and documents that build the dataset (no data table) are archived on Zenodo:
 https://doi.org/10.5281/zenodo.24487868 (all versions; it resolves to the latest); release
-0.2.0's at https://doi.org/10.5281/zenodo.24691490, and release 0.1.0's at
+0.3.0's at https://doi.org/10.5281/zenodo.25333465, release 0.2.0's at
+https://doi.org/10.5281/zenodo.24691490, and release 0.1.0's at
 https://doi.org/10.5281/zenodo.24487869. `CITATION.cff` gives the dataset's citation for
 GitHub's "Cite this repository", with the DOIs; the dataset card's "How to cite" also gives a
 BibTeX entry.
