@@ -3,10 +3,10 @@
 The card that ships with each version (`README.md` on Hugging Face) is built by
 `newsattention release build` from [`src/newsattention/dataset_card.md`](../src/newsattention/dataset_card.md),
 with that version's numbers. This page keeps the same facts for the repository, with the build
-behind version 0.2.1, **published on 2026-12-01**, the first weekly version (release 0.2.0 on
-2026-11-30, the first release, 0.1.0, on 2026-11-24). A new version follows each week (see
-[automation](automation.md)). The paper's figures, computed from release 0.2.0, each with where
-it comes from, are in [paper facts](paper-facts.md).
+behind release 0.3.0, **published on 2026-12-17** (release 0.2.0 on 2026-11-30, the first
+release, 0.1.0, on 2026-11-24; the weekly versions 0.2.1 to 0.2.3 between them). A new version
+follows each week (see [automation](automation.md)). The paper's figures, each with where it
+comes from, are in [paper facts](paper-facts.md).
 
 ## Summary
 NewsAttention links each day's news events, as listed on English Wikipedia's Current Events
@@ -22,8 +22,8 @@ breadth.
 - **License:** counts, links and measures CC0 1.0; event text CC BY-SA 4.0 with credit
   ([licenses](licenses.md); every version carries a `LICENSES.md` per table and column)
 - **Repository:** <https://github.com/obadaKraishan/newsattention>
-- **Dataset:** <https://huggingface.co/datasets/obadakr/newsattention> (tags `v0.2.0` and
-  `v0.1.0`; the weekly versions, from 0.2.1, are not tagged, and each is pinned by its commit),
+- **Dataset:** <https://huggingface.co/datasets/obadakr/newsattention> (tags `v0.3.0`, `v0.2.0`
+  and `v0.1.0`; the weekly versions are not tagged, and each is pinned by its commit),
   with a mirror of the same tables on Kaggle, updated monthly:
   <https://www.kaggle.com/datasets/obadakraishan/newsattention>
 - **Code and documents (no data table):** Zenodo, DOI 10.5281/zenodo.24487868 (all versions;
@@ -80,40 +80,41 @@ tables but are **not released** (see below).
   by hand, and no row is produced or labeled by a language model.
 
 ## Size
-Version 0.2.1 as built on 2026-12-01 (portal days 2023-02-06 to 2026-11-30, views from
-2023-01-09 to 2026-11-29; the sources read from 2026-11-13 to 2026-12-01):
+Version 0.3.0 as built on 2026-12-17 (portal days 2023-02-06 to 2026-12-13, views from
+2023-01-09 to 2026-12-13; the sources read from 2026-11-13 to 2026-12-16):
 
-- 1,394 portal day pages, **22,152 events**, linked to **33,864 Wikidata items** and 10 English
-  articles with no item; 5,027 linked English articles moved inside the span, and each of their
+- 1,407 portal day pages, **22,337 events**, linked to **34,130 Wikidata items** and 2 English
+  articles with no item; 5,073 linked English articles moved inside the span, and each of their
   English series is joined across its titles.
-- Language views: 113,253 series in 198 language editions (English and up to five others per
+- Language views: 113,728 series in 198 language editions (English and up to five others per
   item); country views: the published rows of the linked items in 242 countries.
 - `country_status`: `not_published` 38.4%, `tracked` 26.3%, `appeared` 17.4%, `unclear` 17.1%,
-  `insufficient_files` 0.9%.
+  `insufficient_files` 0.8%.
 
 | Table | Files | Rows | Size (Parquet, zstd) | License |
 |---|---:|---:|---:|---|
-| `events` | 46 | 22,152 | 2.5 MB | CC BY-SA 4.0 |
-| `event_pages` | 46 | 130,849 | 2.5 MB | CC0 1.0 |
-| `pages` | 1 | 33,874 | 1.0 MB | CC0 1.0 |
-| `views_api` | 47 | 141,996,610 | 236.0 MB | CC0 1.0 |
-| `series` | 1 | 113,253 | 0.4 MB | CC0 1.0 |
-| `views_dp` | 46 | 58,811,767 | 355.9 MB | CC0 1.0 |
-| `attention` | 46 | 17,235,173 | 111.1 MB | CC0 1.0 |
-| `attention_summary` | 46 | 604,698 | 18.0 MB | CC0 1.0 |
-| `country_status` | 46 | 3,983,546 | 23.1 MB | CC0 1.0 |
-| **all** | **325** | **222,931,922** | **750.3 MB** | |
+| `events` | 47 | 22,337 | 2.5 MB | CC BY-SA 4.0 |
+| `event_pages` | 47 | 132,049 | 2.5 MB | CC0 1.0 |
+| `pages` | 1 | 34,132 | 1.0 MB | CC0 1.0 |
+| `views_api` | 48 | 142,582,802 | 238.0 MB | CC0 1.0 |
+| `series` | 1 | 113,728 | 0.4 MB | CC0 1.0 |
+| `views_dp` | 47 | 59,181,053 | 358.1 MB | CC0 1.0 |
+| `attention` | 47 | 17,429,310 | 112.2 MB | CC0 1.0 |
+| `attention_summary` | 47 | 609,725 | 18.1 MB | CC0 1.0 |
+| `country_status` | 47 | 4,002,716 | 23.2 MB | CC0 1.0 |
+| **all** | **332** | **224,107,852** | **756.0 MB** | |
 
-The easy-access files add 292.3 MB in 25 files (the start-here CSV file 10.7 MB, its workbook
+The easy-access files add 295.0 MB in 25 files (the start-here CSV file 10.8 MB, its workbook
 5.0 MB, and the gzipped CSV files of seven tables, `attention`'s four yearly files the largest at
-208.1 MB). The sources behind the version are about 32.9 GB: 32.5 GB of country files, 0.30 GB
+210.2 MB). The sources behind the version are about 33.2 GB: 32.7 GB of country files, 0.33 GB
 of Analytics API answers kept as Parquet, 0.14 GB of move log and 13 MB of portal pages.
 
 **What a weekly version changes.** Version 0.2.1 kept 268 of the 325 Parquet files of 0.2.0
 byte for byte (their rows did not change) and replaced 57: all 47 of `views_api` (a newly linked
 article's views are read over the whole span), the newest months of the other tables, `pages`
 and `series`. With the yearly CSV files, which were new, its pull request held 84 files (539 MB)
-of 353 (1,043 MB).
+of 353 (1,043 MB); version 0.2.3's held 77 files (359 MB) of 360. Release 0.3.0 corrects views in
+almost every month, so it replaced 152 of 360 files (613 MB).
 
 ## Corrections
 Version 0.3.0 corrects two things that every earlier version (0.1.0 to 0.2.3) held, both in the
@@ -148,8 +149,7 @@ from 0.3.0 on; the log, with the counts file, is in [corrections](corrections.md
   countries of medium and higher risk only from 2024-02-15; single days can be missing or
   empty (the file for 2026-11-08 was empty when read; the file for 2026-11-21 answered 404 on
   2026-11-23 and is in release 0.2.0, read on 2026-11-30; the file for 2026-11-30 was not yet
-  published when version 0.2.1 was built, and is asked for again, for 14 days, by the next
-  versions). Events before 2023-02-27 have too few baseline days with a file for a country
+  published when version 0.2.1 was built, and is in release 0.3.0). Events before 2023-02-27 have too few baseline days with a file for a country
   status (`insufficient_files`).
 - **Version 0.2.1 reads 2026-11-30 as a day with no views for 660 series, and its measures
   with it.** It was built before the Analytics API had published 2026-11-30's counts. The
@@ -204,7 +204,7 @@ The data set's citation is defined once, in `newsattention.citation`; the card's
 description's "How to cite" open with it, and `release check` fails when either does not:
 
 Kraishan, O. (2026). *NewsAttention: Daily news events linked to how many people read about
-them on Wikipedia* (Version 0.2.1) [Data set]. Hugging Face.
+them on Wikipedia* (Version 0.3.0) [Data set]. Hugging Face.
 https://huggingface.co/datasets/obadakr/newsattention
 
 Each version's card gives its own version in the citation. A BibTeX entry follows it, then the Zenodo DOI of the code and documents (no data table),

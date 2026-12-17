@@ -14,6 +14,9 @@ and of the measures made from them. Versions 0.1.0 to 0.2.3 all held the uncorre
 0.3.0 or a later version. The code changes below are those since 0.2.1: the weekly versions 0.2.2
 and 0.2.3 changed the data only.
 
+Published on Hugging Face by pull request #6 (commit `9e4101c5`, tag `v0.3.0`): 224,107,852 rows in
+332 Parquet files, 193 of them carried over from 0.2.3. Built by the code at commit `75efb66`.
+
 ### Corrected
 - **Wikimedia's re-run of its bot detection, 2026-06-20 to 2026-10-27.** The Analytics API's
   per-article counts of those days were replaced while the store was first filled, and are read
@@ -32,6 +35,8 @@ and 0.2.3 changed the data only.
   its version and of every later one lists it in a section "Corrections", the version's
   `manifest.json` carries it under `corrections`, and `release check` fails when either does
   not. `docs/corrections.md` logs the corrections made, and the method says what was read again.
+- `docs/paper-facts-0.3.0.json`: the paper's figures computed from this version, with a short
+  comparison in `docs/paper-facts.md` of what the corrections alone change.
 - `newsattention refetch plan`, `refetch run` and `refetch status`: ask the Analytics API again
   for days it changed after the store read them. Wikimedia re-ran its bot detection over
   2026-06-20 to 2026-10-27 in the per-article data while the store was first filled; the plan
