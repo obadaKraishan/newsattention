@@ -115,6 +115,25 @@ article's views are read over the whole span), the newest months of the other ta
 and `series`. With the yearly CSV files, which were new, its pull request held 84 files (539 MB)
 of 353 (1,043 MB).
 
+## Corrections
+Version 0.3.0 corrects two things that every earlier version (0.1.0 to 0.2.3) held, both in the
+views by language edition and the measures made from them. Use 0.3.0 or a later version; the
+earlier ones are kept to reproduce past work.
+
+- **Wikimedia's re-run of its bot detection, 2026-06-20 to 2026-10-27.** Wikimedia replaced its
+  per-article counts for those days in November 2026, while this dataset was first being filled,
+  so most series held the older counts from July on. 0.3.0 reads the days again (120,247 calls):
+  7,941,046 daily counts change in 112,597 of the 113,728 series, the total over those days
+  rises by 0.2%, and 2,030,917 `attention` rows and 85,973 `attention_summary` rows change with
+  them, for events from 2026-06-07 to 2026-11-24.
+- **Views under an old title counted twice.** In 478 English series, 36,304,090 views on 607 days
+  (mostly the day a page moved) were added twice; 0.3.0 counts them once. 3,043 `attention` rows
+  and 973 `attention_summary` rows change.
+
+The country counts, the events and the links are not concerned. The card lists every correction
+from 0.3.0 on; the log, with the counts file, is in [corrections](corrections.md), and the
+[method](method.md) says what was read again and how ("Days read again").
+
 ## Bias, risks and limits
 - Page views are reading on Wikipedia, not all public attention; Wikipedia's reach differs by
   country, language and access.

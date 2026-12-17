@@ -149,10 +149,13 @@ under the refetch's release (0.3.0 for the bot-detection re-run): the next versi
 hand, so that no weekly patch version mixes days read again with days read before. Building
 0.3.0 is allowed, and the weekly versions go on from it.
 
+This refetch ran from 14 to 16 December 2026 in six slices (120,247 calls, at most 120 a minute,
+no HTTP 429), and version 0.3.0 carries it. What it changed is in [corrections](corrections.md).
+
 ## Versions and where they go
 | Where | Cadence | What |
 |---|---|---|
-| Hugging Face | weekly (patch versions 0.2.1, 0.2.2, ...) | a pull request the maintainer merges; not tagged |
+| Hugging Face | weekly (patch versions 0.2.1, 0.2.2, ..., then 0.3.1 and on) | a pull request the maintainer merges; not tagged |
 | Hugging Face | minor versions (0.1.0, 0.2.0, 0.3.0, ...) | tagged `vX.Y.0`, in a session by hand |
 | Zenodo | with each minor version | the code and documents (no data), through a GitHub release |
 | Kaggle | monthly, by hand | the same tables, one file each |
