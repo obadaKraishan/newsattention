@@ -203,7 +203,7 @@ CORRECTIONS: tuple[Correction, ...] = (
         name="2026-11-30 read as a day without views.",
         held_by=("0.2.1",),
         text=(
-            "0.2.1 was built before Wikimedia's Analytics API had published the counts of "
+            "That version was built before Wikimedia's Analytics API had published the counts of "
             "2026-11-30, and took the day as fetched with no views in 660 series (300 English, "
             "360 in other editions). No `views_api` row was wrong, but the measures read a zero: "
             "2,403 `attention` rows show 0 views, and the 2,403 `attention_summary` rows of the "
@@ -1147,6 +1147,8 @@ KAGGLE_KEYWORDS = (
 #: Kaggle's create accepts at most 5 tags ("You have exceeded the max category limit",
 #: 2026-11-24, with six). A metadata update after creation may hold more; the folder keeps 5.
 KAGGLE_MAX_TAGS = 5
+#: Kaggle's longest description, in characters.
+KAGGLE_MAX_DESCRIPTION = 20_000
 KAGGLE_UPDATE_FREQUENCY = "not specified"
 KAGGLE_COVER = "dataset-cover-image.png"
 KAGGLE_SOURCES = (
@@ -1362,6 +1364,15 @@ def kaggle_metadata_problems(meta: Mapping[str, Any], version: str | None = None
     elif version is not None and not citation.opens_with_citation(desc, version):
         out.append(
             "Kaggle description: 'How to cite' does not open with the data set's citation; "
+            "rebuild it with `newsattention release card`."
+        )
+    if len(desc) > KAGGLE_MAX_DESCRIPTION:
+        out.append(
+            f"Kaggle description: {len(desc):,} characters, more than {KAGGLE_MAX_DESCRIPTION:,}."
+        )
+    if version is not None and corrections_section(version) not in desc:
+        out.append(
+            "Kaggle description: the section 'Corrections' is missing or is not the code's list; "
             "rebuild it with `newsattention release card`."
         )
     out += hfpage.tag_problems("Kaggle description", desc)

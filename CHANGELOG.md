@@ -12,6 +12,8 @@ All notable changes to this project are documented here. The format follows
 - The card's "Corrections" names a third one, the first by date: version 0.2.1 read 2026-11-30 as a
   day without views (660 series, 386 events), corrected in 0.2.2. Counts:
   `docs/corrections-0.2.2.json`.
+- The Kaggle mirror's description carries the same section "Corrections"; `release check` fails
+  when it does not, or when the description is longer than Kaggle's 20,000 characters.
 
 ## [0.3.0] - 2026-12-17
 

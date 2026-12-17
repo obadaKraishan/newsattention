@@ -37,7 +37,7 @@ a hand-checked sample (82.2% on the event's own article, against 86.4% for answe
 every time), so the role columns are not in this release. `in_text`, `story_level` and the
 `pages` table (creation estimate, moves) stay in.
 
-## Licenses
+{{corrections}}## Licenses
 
 Every table except `events` is under CC0 1.0. The event text in `events` is under CC BY-SA
 4.0: {{credit}} Kaggle shows one license for a dataset, so this page shows CC BY-SA 4.0, the one
