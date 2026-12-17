@@ -132,8 +132,10 @@ earlier ones are kept to reproduce past work.
   (mostly the day a page moved) were added twice; 0.3.0 counts them once. 3,043 `attention` rows
   and 973 `attention_summary` rows change.
 
-The country counts, the events and the links are not concerned. The card lists every correction
-from 0.3.0 on; the log, with the counts file, is in [corrections](corrections.md), and the
+The country counts, the events and the links are not concerned. Version 0.2.2 had already
+corrected one day of 0.2.1 (2026-11-30, under "Bias, risks and limits" below); the card names it
+too from 0.3.1 on. The log of all three, with the counts files, is in
+[corrections](corrections.md), and the
 [method](method.md) says what was read again and how ("Days read again").
 
 ## Bias, risks and limits
@@ -176,9 +178,9 @@ from 0.3.0 on; the log, with the counts file, is in [corrections](corrections.md
   - The gzipped CSV files of 2026 (`csv/attention/attention-2026.csv.gz` and
     `csv/attention_summary/attention_summary-2026.csv.gz`) hold the same rows.
 
-  From the next version the update records such calls, treats those days as not fetched and
-  asks for them again (see [automation](automation.md)), so version 0.2.2 reads 2026-11-30
-  again for these series and rebuilds their measures.
+  Since then the update records such calls, treats those days as not fetched and asks for them
+  again (see [automation](automation.md)). Version 0.2.2 read 2026-11-30 again for 653 of the 660
+  series (644 of them had views) and ends the other 7 before it, and its measures follow.
 - **When an event's measures are complete.** English views are fetched again the day after
   an event and at 7 and 28 days, so its English measures are current from the next day. Other
   languages are fetched once more, at the event's day 27, so **other-language measures of an
